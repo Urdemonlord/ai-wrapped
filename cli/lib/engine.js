@@ -42,13 +42,13 @@ async function importSingle(buf, fileName) {
    parseDB(buf) di semua fixture 9Router. */
 function rows9Router(buf) {
   const SQL = eng.getSQL();
-  if (!SQL) throw new Error("Mesin SQLite belum siap, coba lagi sebentar.");
+  if (!SQL) throw new Error("The SQLite engine is not ready yet, try again in a moment.");
   const db = new SQL.Database(new Uint8Array(buf));
   try {
     const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
     const names = tables.length ? tables[0].values.map(function (r) { return r[0]; }) : [];
     if (names.indexOf("usageHistory") < 0)
-      throw new Error("Tabel usageHistory tidak ketemu. Pastikan ini file data.sqlite 9Router.");
+      throw new Error("Table usageHistory not found. Make sure this is a 9Router data.sqlite file.");
     const cols = db.exec("PRAGMA table_info(usageHistory)")[0].values.map(function (r) { return r[1]; });
     const has = function (c) { return cols.indexOf(c) >= 0; };
     const sel = [];
@@ -61,7 +61,7 @@ function rows9Router(buf) {
     sel.push(has("cost") ? "cost" : "0");
     const res = db.exec("SELECT " + sel.join(",") + " FROM usageHistory");
     if (!res.length || !res[0].values.length)
-      throw new Error("usageHistory kosong, tidak ada request yang tercatat.");
+      throw new Error("usageHistory is empty, no requests recorded.");
     let costTotal = 0;
     const all = res[0].values.map(function (r) {
       const d = eng.parseTs(r[0]);
@@ -77,7 +77,7 @@ function rows9Router(buf) {
       };
     });
     const rows = all.filter(function (r) { return !isNaN(r.d.getTime()); });
-    if (!rows.length) throw new Error("Tidak ada baris dengan timestamp yang bisa dibaca.");
+    if (!rows.length) throw new Error("No rows with a readable timestamp.");
     return {
       platform: "9router",
       rows: rows,
@@ -87,10 +87,10 @@ function rows9Router(buf) {
         skipped: all.length > rows.length
           ? [{ reason: "timestamp tidak bisa dibaca", count: all.length - rows.length }] : [],
         notes: [
-          "Sumber: tabel usageHistory, hanya SELECT; tabel apiKeys tidak pernah dibaca.",
-          "Token actual dari kolom promptTokens/completionTokens; bila keduanya 0 tapi kolom tokens ada isinya, seluruh nilai tokens dihitung sebagai input.",
-          "Biaya tercatat tanpa satuan mata uang (currency null); tampil tanpa simbol mata uang.",
-          "Request gagal tidak tercatat di sumber ini, jadi tidak ada tingkat keberhasilan.",
+          "Source: usageHistory table, SELECT only; the apiKeys table is never read.",
+          "Actual tokens from the promptTokens/completionTokens columns; when both are 0 but the tokens column has a value, the whole tokens value counts as input.",
+          "Cost is recorded with no currency unit (currency null); shown with no currency symbol.",
+          "Failed requests are not recorded by this source, so there is no success rate.",
         ],
         tokensAccuracy: "actual",
         costAccuracy: "actual",
@@ -112,7 +112,7 @@ function rowsSqlite(buf) {
 function rowsText(text) {
   const plat = eng.detectTextPlatform(text);
   if (!plat)
-    throw new Error("Struktur teks tidak dikenali. Yang diterima: conversations.json ChatGPT, MyActivity.json Gemini, JSONL Codex/Claude Code, ekspor JSON/CSV OpenRouter/LiteLLM, server.log Ollama, .conversation.json LM Studio, atau CSV/JSON/JSONL generik (kolom timestamp + model/provider/token).");
+    throw new Error("Unrecognized text structure. Accepted: ChatGPT conversations.json, Gemini MyActivity.json, Codex/Claude Code JSONL, OpenRouter/LiteLLM JSON/CSV exports, Ollama server.log, LM Studio .conversation.json, or generic CSV/JSON/JSONL (timestamp + model/provider/token columns).");
   const res = eng.callAdapter(plat, text);
   if (!res.rows || !res.rows.length)
     throw new Error(eng.emptyErrorMessage(plat) + " (" + eng.skippedSummary(res.report) + ").");
@@ -150,7 +150,7 @@ async function rowsForFile(buf, fileName) {
     if (convEntries.length) {
       for (const e of entries) {
         if (/\.conversation\.json$/i.test(e.name))
-          throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");
+          throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");
       }
       const input = convEntries.length === 1 ? dec(convEntries[0])
         : convEntries.map(function (e) { return JSON.parse(dec(e)); });
@@ -179,20 +179,20 @@ async function rowsForFile(buf, fileName) {
       entries.forEach(function (e) { filesMapG[e.name] = e.data; });
       const r = eng.adaptGemini(new Map(Object.entries(filesMapG)), eng.importIdFor("gemini"));
       if (!r.rows || !r.rows.length)
-        throw new Error("Tidak ada request Gemini yang bisa diimpor (" + eng.skippedSummary(r.report) + ").");
+        throw new Error("No Gemini requests could be imported (" + eng.skippedSummary(r.report) + ").");
       return { platform: "gemini", rows: r.rows, report: r.report };
     }
     const lmEntries = entries.filter(function (e) { return /\.conversation\.json$/i.test(e.name); });
     if (lmEntries.length) {
       for (const e of entries) {
         if (/\.log$/i.test(e.name))
-          throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");
+          throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");
       }
       const filesMapL = {};
       lmEntries.forEach(function (e) { filesMapL[e.name] = e.data; });
       const r = eng.adaptLMStudio(new Map(Object.entries(filesMapL)), eng.importIdFor("lmstudio"));
       if (!r.rows || !r.rows.length)
-        throw new Error("Tidak ada balasan LM Studio yang bisa diimpor (" + eng.skippedSummary(r.report) + ").");
+        throw new Error("No LM Studio replies could be imported (" + eng.skippedSummary(r.report) + ").");
       return { platform: "lmstudio", rows: r.rows, report: r.report };
     }
     const textEntries = entries.filter(function (e) { return /\.(csv|json|jsonl|log)$/i.test(e.name); });
@@ -212,7 +212,7 @@ async function rowsForFile(buf, fileName) {
         } catch (err) { lastTextErr = err; }
       }
       if (textMixed)
-        throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");
+        throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");
       if (textResults.length) {
         if (textResults.length === 1)
           return { platform: textPlat, rows: textResults[0].rows, report: textResults[0].report };
@@ -222,7 +222,7 @@ async function rowsForFile(buf, fileName) {
       if (lastTextErr) throw lastTextErr;
     }
     const names = entries.map(function (e) { return e.name; });
-    throw new Error("ZIP ini tidak berisi file ekspor yang dikenali. Yang dicari: data.sqlite 9Router, opencode.db OpenCode, state.vscdb Cursor, conversations.json (ChatGPT), ekspor Claude (usage.json / conversations-000.zip), MyActivity.json (Gemini), .conversation.json LM Studio, server.log Ollama, JSONL Codex/Claude Code, atau CSV/JSON OpenRouter/LiteLLM/generik. Isi ZIP: " + names.slice(0, 8).join(", ") + (names.length > 8 ? " ..." : ""));
+    throw new Error("This ZIP contains no recognised export file. Looked for: 9Router data.sqlite, OpenCode opencode.db, Cursor state.vscdb, conversations.json (ChatGPT), Claude export (usage.json / conversations-000.zip), MyActivity.json (Gemini), LM Studio .conversation.json, Ollama server.log, Codex/Claude Code JSONL, or generic OpenRouter/LiteLLM CSV/JSON. ZIP contents: " + names.slice(0, 8).join(", ") + (names.length > 8 ? " ..." : ""));
   }
   const plat = eng.detectTextPlatform(det.text);
   const r = rowsText(det.text);
@@ -264,10 +264,10 @@ function sourceCost(result) {
 }
 
 function mergeSources(results) {
-  if (!results.length) throw new Error("Tidak ada sumber yang bisa digabung.");
+  if (!results.length) throw new Error("No sources to merge.");
   const allRows = [];
   for (const r of results) for (const row of r.rows) allRows.push(row);
-  if (!allRows.length) throw new Error("Tidak ada baris yang bisa diimpor.");
+  if (!allRows.length) throw new Error("No rows could be imported.");
   const stats = eng.computeStats(allRows);
 
   let tokAcc = null;
@@ -296,9 +296,9 @@ function mergeSources(results) {
       costCurrency = currencies[0];
     } else {
       costTotal = null;
-      costNote = "Biaya gabungan tidak dijumlah karena mata uang berbeda ("
-        + withCost.map(function (c, i) { return results[i].platform + ": " + (c.costCurrency || "tanpa satuan") + " " + c.costTotal; }).join("; ")
-        + "); lihat biaya per sumber.";
+      costNote = "Merged cost is not summed because currencies differ ("
+        + withCost.map(function (c, i) { return results[i].platform + ": " + (c.costCurrency || "no unit") + " " + c.costTotal; }).join("; ")
+        + "); see cost per source.";
     }
   } else {
     costAcc = "unavailable";

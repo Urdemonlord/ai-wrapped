@@ -193,7 +193,7 @@ function claudeActivePath(conv){
 }
 function claudeParseUsage(rawText){
   var parsed;
-  try{parsed=JSON.parse(rawText);}catch(e){return {error:"usage.json bukan JSON valid: "+e.message};}
+  try{parsed=JSON.parse(rawText);}catch(e){return {error:"usage.json is not valid JSON: "+e.message};}
   var arr=null;
   if(Array.isArray(parsed))arr=parsed;
   else if(parsed&&typeof parsed==="object"){
@@ -202,7 +202,7 @@ function claudeParseUsage(rawText){
       if(Array.isArray(parsed[keys[k]])){arr=parsed[keys[k]];break;}
     }
   }
-  if(!arr)return {error:"usage.json bukan array dan tidak ada kunci usage/entries/logs/requests/data berisi array"};
+  if(!arr)return {error:"usage.json is not an array and has no usage/entries/logs/requests/data key holding an array"};
   var entries=[],invalid=0;
   arr.forEach(function(e){
     if(!e||typeof e!=="object"){invalid++;return;}
@@ -214,7 +214,7 @@ function claudeParseUsage(rawText){
     entries.push({ms:d.getTime(),model:(typeof e.model==="string"&&e.model.trim())?e.model.trim():null,
       input:inp,output:out,total:tot,used:false});
   });
-  if(!entries.length)return {error:"usage.json tidak berisi satu pun entri valid (butuh timestamp terbaca + minimal satu field token numerik)",invalid:invalid};
+  if(!entries.length)return {error:"usage.json contains no valid entries (needs a readable timestamp + at least one numeric token field)",invalid:invalid};
   return {entries:entries,invalid:invalid};
 }
 function adaptClaude(input,importId){
@@ -226,7 +226,7 @@ function adaptClaude(input,importId){
   };
   if(filesObj instanceof Map){filesObj.forEach(function(_,k){names.push(k);});}
   else if(filesObj&&typeof filesObj==="object"){names=Object.keys(filesObj);}
-  if(!names.length)throw new Error("adaptClaude: input kosong, tidak ada file ekspor Claude");
+  if(!names.length)throw new Error("adaptClaude: empty input, no Claude export file");
   var skippedMap={};
   function skip(reason,n){skippedMap[reason]=(skippedMap[reason]||0)+(n||1);}
   var notes=[];
@@ -236,31 +236,31 @@ function adaptClaude(input,importId){
   names.forEach(function(n){if(/^manifest.*\.json$/i.test(base(n)))manifestName=n;});
   if(manifestName!==null){
     var mText=claudeAsText(get(manifestName));
-    if(mText===null)throw new Error("adaptClaude: manifest "+manifestName+" bukan teks/Uint8Array");
+    if(mText===null)throw new Error("adaptClaude: manifest "+manifestName+" is not text/Uint8Array");
     try{
       var mParsed=JSON.parse(mText);
       var mKeys=(mParsed&&typeof mParsed==="object")?Object.keys(mParsed):[];
-      notes.push("manifest "+base(manifestName)+" terbaca (kunci tingkat atas: "+(mKeys.join(", ")||"(kosong)")+"); isinya tidak dipakai adapter selain validasi JSON");
-    }catch(e){throw new Error("adaptClaude: manifest "+manifestName+" rusak, JSON tidak bisa di-parse: "+e.message);}
+      notes.push("manifest "+base(manifestName)+" read (top-level keys: "+(mKeys.join(", ")||"(empty)")+"); its contents are not used by the adapter except for JSON validation");
+    }catch(e){throw new Error("adaptClaude: manifest "+manifestName+" is corrupt, JSON cannot be parsed: "+e.message);}
   }else{
-    notes.push("tidak ada manifest di input; lanjut dari conversations-*.json (Hansard menerima satu ZIP mana pun tanpa manifest)");
+    notes.push("no manifest in the input; continuing from conversations-*.json (Hansard accepts any ZIP without a manifest)");
   }
   // 2. conversations-*.json (boleh beberapa bagian bernomor).
   var convNames=names.filter(function(n){return /^conversations(-\d+)?\.json$/i.test(base(n));});
   if(!convNames.length){
-    throw new Error("adaptClaude: tidak ada conversations.json di ekspor (file yang ada: "+names.map(base).join(", ")+"). Pastikan isi conversations-000.zip ikut disertakan.");
+    throw new Error("adaptClaude: no conversations.json in the export (files present: "+names.map(base).join(", ")+"). Make sure the contents of conversations-000.zip are included.");
   }
   convNames.sort();
   var conversations=[];
   convNames.forEach(function(n){
     var text=claudeAsText(get(n));
-    if(text===null)throw new Error("adaptClaude: "+base(n)+" bukan teks/Uint8Array");
+    if(text===null)throw new Error("adaptClaude: "+base(n)+" is not text/Uint8Array");
     var parsed;
-    try{parsed=JSON.parse(text);}catch(e){throw new Error("adaptClaude: "+base(n)+" rusak, JSON tidak bisa di-parse: "+e.message);}
+    try{parsed=JSON.parse(text);}catch(e){throw new Error("adaptClaude: "+base(n)+" is corrupt, JSON cannot be parsed: "+e.message);}
     if(Array.isArray(parsed))conversations=conversations.concat(parsed);
     else if(parsed&&typeof parsed==="object"&&Array.isArray(parsed.conversations))conversations=conversations.concat(parsed.conversations);
     else if(parsed&&typeof parsed==="object"&&Array.isArray(parsed.chat_messages))conversations.push(parsed);
-    else throw new Error("adaptClaude: "+base(n)+" bentuknya tidak dikenali (diharapkan array percakapan, atau objek dengan kunci conversations)");
+    else throw new Error("adaptClaude: "+base(n)+" shape is not recognized (expected an array of conversations, or an object with a conversations key)");
   });
   notes.push(convNames.map(base).join(", ")+" dibaca: "+conversations.length+" percakapan");
   // 3. usage.json (opsional): kasus (a) actual vs (b) estimated.
@@ -269,19 +269,19 @@ function adaptClaude(input,importId){
   var usageMode="absent",usagePool=[],usageInvalid=0,usageMatched=0,usageUnused=0;
   if(usageName!==null){
     var uText=claudeAsText(get(usageName));
-    if(uText===null)throw new Error("adaptClaude: usage.json bukan teks/Uint8Array");
+    if(uText===null)throw new Error("adaptClaude: usage.json is not text/Uint8Array");
     var uRes=claudeParseUsage(uText);
     if(uRes.error){
       usageMode="unusable";
-      notes.push("usage.json ADA tapi tidak terpakai ("+uRes.error+"); token jatuh ke estimated (kasus b). Entri tidak valid: "+(uRes.invalid||0));
+      notes.push("usage.json EXISTS but is unused ("+uRes.error+"); tokens fall back to estimated (case b). Invalid entries: "+(uRes.invalid||0));
     }else{
       usageMode="actual";
       usagePool=uRes.entries;
       usageInvalid=uRes.invalid||0;
-      notes.push("usage.json dipakai sebagai actual: "+usagePool.length+" entri valid, "+usageInvalid+" entri tidak valid dilewati");
+      notes.push("usage.json is used as actual: "+usagePool.length+" entri valid, "+usageInvalid+" invalid entries skipped");
     }
   }else{
-    notes.push("usage.json TIDAK ADA di ekspor; token estimated dari teks (kasus b)");
+    notes.push("usage.json is NOT in the export; tokens estimated from text (case b)");
   }
   function matchUsage(ms){
     if(usageMode!=="actual")return null;
@@ -308,7 +308,7 @@ function adaptClaude(input,importId){
       if(active.excluded>0)skip("branch_not_on_active_path",active.excluded);
       msgs=active.path;
     }else if(typeof conv.current_leaf_message_uuid==="string"&&conv.current_leaf_message_uuid){
-      notes.push("percakapan "+(conv.uuid||"(tanpa uuid)")+": rantai parent/leaf tidak lengkap, dipakai urutan array (semua branch ikut terhitung)");
+      notes.push("percakapan "+(conv.uuid||"(no uuid)")+": parent/leaf chain is incomplete, array order is used (all branches count)");
     }
     var lastHumanText="";
     msgs.forEach(function(msg){
@@ -339,12 +339,12 @@ function adaptClaude(input,importId){
   });
   if(usageMode==="actual"){
     usageUnused=usagePool.filter(function(e){return !e.used;}).length;
-    if(usageUnused>0)notes.push("usage.json: "+usageUnused+" entri tidak cocok dengan baris mana pun (tidak dipakai)");
+    if(usageUnused>0)notes.push("usage.json: "+usageUnused+" entries match no rows (unused)");
   }
   var tokensAccuracy=(usageMode==="actual"&&rows.length>0&&allFullyActual)?"actual":"estimated";
-  if(modelMissingConv>0)notes.push(modelMissingConv+" percakapan tanpa field model -> model null (tampil sebagai unknown di agregasi)");
-  notes.push("provider null di semua baris: Claude tidak mencatat provider; Routing Flow / Provider Wars tidak tersedia untuk dataset ini (DIAGNOSIS.md §4)");
-  notes.push("biaya unavailable untuk personal: amount null, currency null (JANGAN 0)");
+  if(modelMissingConv>0)notes.push(modelMissingConv+" conversations without a model field -> model null (shown as unknown in aggregates)");
+  notes.push("provider null in all rows: Claude does not record a provider; Routing Flow / Provider Wars are not available for this dataset (DIAGNOSIS.md §4)");
+  notes.push("cost unavailable for personal: amount null, currency null (DO NOT use 0)");
   var skipped=Object.keys(skippedMap).sort().map(function(r){return {reason:r,count:skippedMap[r]};});
   var report={
     platform:"claude",
@@ -372,7 +372,7 @@ function topList(map,total,n){
   var arr=Object.keys(map).map(function(k){return {k:k,v:map[k]};});
   arr.sort(function(a,b){return b.v-a.v;});
   var top=arr.slice(0,n),rest=arr.slice(n).reduce(function(s,x){return s+x.v;},0);
-  if(rest>0)top.push({k:"Lainnya",v:rest});
+  if(rest>0)top.push({k:"Other",v:rest});
   var sum=top.reduce(function(s,x){return s+x.v;},0);
   top.forEach(function(x){x.pct=Math.round(x.v/total*100);});
   var diff=100-top.reduce(function(s,x){return s+x.pct;},0);
@@ -559,7 +559,7 @@ function chatgptNormalizeInput(input){
   var data=input;
   if(typeof input==="string"){
     try{data=JSON.parse(input);}
-    catch(e){throw new Error("ChatGPT: JSON tidak valid: "+e.message);}
+    catch(e){throw new Error("ChatGPT: JSON is not valid: "+e.message);}
   }
   if(Array.isArray(data)){
     if(data.length&&data.every(function(x){return Array.isArray(x);})){
@@ -573,7 +573,7 @@ function chatgptNormalizeInput(input){
     if(Array.isArray(data.conversations))return data.conversations;
     if(data.mapping&&typeof data.mapping==="object")return [data];
   }
-  throw new Error("ChatGPT: bentuk input tidak dikenali, harapkan teks/array conversations.json atau gabungan file JSON bernomor");
+  throw new Error("ChatGPT: input shape is not recognized, expected conversations.json text/array or a combination of numbered JSON files");
 }
 
 // Jalur current path: dari current_node naik lewat parent sampai root, lalu
@@ -631,7 +631,7 @@ function adaptChatGPT(input,importId){
     if(!got.path){skip("no_current_node");return;}
     if(got.fallback){
       fallbackConvs++;
-      notes.push("Percakapan "+(conv.id||"?")+": current_node hilang/rusak, fallback ke leaf terbaru.");
+      notes.push("Percakapan "+(conv.id||"?")+": current_node is missing/corrupt, falling back to the newest leaf.");
     }
     var onPath={};
     got.path.forEach(function(id){onPath[id]=true;});
@@ -672,13 +672,13 @@ function adaptChatGPT(input,importId){
     unansweredUsers+=pending.length;
   });
   if(unansweredUsers>0){
-    notes.push(unansweredUsers+" pesan user di ujung current path tanpa balasan asisten, tidak menjadi row.");
+    notes.push(unansweredUsers+" user messages at the end of the current path without an assistant reply do not become rows.");
   }
   if(fallbackConvs>0){
-    notes.push(fallbackConvs+" percakapan memakai fallback leaf-terbaru karena current_node hilang/rusak.");
+    notes.push(fallbackConvs+" conversations use the newest-leaf fallback because current_node is missing/corrupt.");
   }
-  notes.push("Token estimated dari teks (ceil(karakter/4)); biaya unavailable (langganan flat, ekspor tidak mencatat biaya).");
-  notes.push("Provider null di semua row: ChatGPT tidak mencatat provider.");
+  notes.push("Token estimated from text (ceil(characters/4)); cost unavailable (flat subscription, the export records no cost).");
+  notes.push("Provider null in all rows: ChatGPT does not record a provider.");
   var skipped=Object.keys(skippedMap).map(function(k){return {reason:k,count:skippedMap[k]};});
   return {rows:rows,report:{platform:"chatgpt",records:rows.length,skipped:skipped,notes:notes}};
 }
@@ -856,7 +856,7 @@ function computeStatsFast(vals,costTotal){
    atau query cepat gagal. */
 function parseDBSlow(db,sel){
   var res=db.exec("SELECT "+sel.join(",")+" FROM usageHistory");
-  if(!res.length||!res[0].values.length)throw new Error("usageHistory kosong, tidak ada request yang tercatat.");
+  if(!res.length||!res[0].values.length)throw new Error("usageHistory is empty, no requests are recorded.");
   var costTotal=0;
   var all=res[0].values.map(function(r){
     var d=parseTs(r[0]);
@@ -866,7 +866,7 @@ function parseDBSlow(db,sel){
     return {d:d,model:r[1]==null?"unknown":String(r[1]),provider:r[2]==null?"unknown":String(r[2]),prompt:prompt,completion:comp};
   });
   var rows=all.filter(function(r){return !isNaN(r.d.getTime());});
-  if(!rows.length)throw new Error("Tidak ada baris dengan timestamp yang bisa dibaca.");
+  if(!rows.length)throw new Error("No rows with a readable timestamp.");
   var stats=computeStats(rows);
   stats.costTotal=costTotal;
   // (V0.2 engine) jumlah baris yang dibuang karena timestamp tak
@@ -896,7 +896,7 @@ function parseDBSlow(db,sel){
    ditambah: provider umumnya sudah menghitung reasoning di dalam
    output; lihat REPORT.md §5 butir yang belum diketahui).
    Biaya: cost USD actual bila > 0; cost 0 adalah sentinel
-   "biaya tidak diketahui" menurut ccusage, bukan klaim gratis.
+   "cost unknown" menurut ccusage, bukan klaim gratis.
    Isi prompt/completion TIDAK dibaca (kolom data.content tidak
    disentuh). Satu baris assistant/compaction dengan token = 1 row.
    Baris tanpa timestamp terbaca atau tanpa token dibuang dan dihitung
@@ -904,14 +904,14 @@ function parseDBSlow(db,sel){
    di-dedup (aturan dedup belum terverifikasi dari sumber); lihat
    REPORT.md §5. */
 function adaptOpenCode(input, importId){
-  if(typeof SQL==="undefined"||!SQL)throw new Error("Mesin SQLite belum siap, coba lagi sebentar.");
+  if(typeof SQL==="undefined"||!SQL)throw new Error("The SQLite engine is not ready yet, try again in a moment.");
   var db=new SQL.Database(new Uint8Array(input));
   try{
     var tables=db.exec("SELECT name FROM sqlite_master WHERE type='table'");
     var names=tables.length?tables[0].values.map(function(r){return r[0];}):[];
     var hasMsg=names.indexOf("session_message")>=0;
     var hasLegacy=names.indexOf("message")>=0;
-    if(!hasMsg&&!hasLegacy)throw new Error("Tabel session_message maupun message tidak ketemu. Pastikan ini file opencode.db OpenCode.");
+    if(!hasMsg&&!hasLegacy)throw new Error("Neither the session_message nor the message table was found. Make sure this is the OpenCode opencode.db file.");
     var rows=[],skipped={},costTotal=0,costKnown=0,costZero=0;
     function bump(reason){skipped[reason]=(skipped[reason]||0)+1;}
     function num(v){return (typeof v==="number"&&isFinite(v))?v:0;}
@@ -976,9 +976,9 @@ function adaptOpenCode(input, importId){
     }
     var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
     var notes=[];
-    notes.push("Layout terdeteksi: "+layout+".");
-    notes.push("Token actual dari log (prompt = input + cache.read + cache.write; completion = output; reasoning tidak ditambah, lihat REPORT.md).");
-    notes.push("Biaya actual USD total "+costTotal.toFixed(4)+" dari "+costKnown+" baris bercost > 0; "+costZero+" baris bercost 0 (sentinel biaya tak diketahui, bukan gratis).");
+    notes.push("Detected layout: "+layout+".");
+    notes.push("Token actual from the log (prompt = input + cache.read + cache.write; completion = output; reasoning is not added, see REPORT.md).");
+    notes.push("Actual cost, USD total "+costTotal.toFixed(4)+" from "+costKnown+" rows with cost > 0; "+costZero+" rows with cost 0 (sentinel for unknown cost, not free).");
     if(hasMsg){
       try{
         var sv=db.exec("SELECT COUNT(*), COALESCE(SUM(cost),0), COALESCE(SUM(tokens_input),0), COALESCE(SUM(tokens_output),0), COALESCE(SUM(tokens_cache_read),0), COALESCE(SUM(tokens_cache_write),0) FROM session_v2");
@@ -989,22 +989,22 @@ function adaptOpenCode(input, importId){
           /* Kolom session_v2 memisah input/cache: prompt adapter =
              tokens_input + tokens_cache_read + tokens_cache_write. */
           var svPrompt=(+s[2])+(+s[4])+(+s[5]);
-          notes.push("Cross-check session_v2: "+s[0]+" sesi, cost "+(+s[1]).toFixed(4)+" USD, prompt(input+cache) "+svPrompt+", completion "+s[3]+" vs jumlah baris adapter prompt "+pSum+", completion "+cSum+", cost "+costTotal.toFixed(4)+". Selisih bisa datang dari title-generation (bukan baris assistant) dan dari sesi yang pesannya terhapus/revert.");
+          notes.push("Cross-check session_v2: "+s[0]+" sesi, cost "+(+s[1]).toFixed(4)+" USD, prompt(input+cache) "+svPrompt+", completion "+s[3]+" vs the adapter prompt row count "+pSum+", completion "+cSum+", cost "+costTotal.toFixed(4)+". The difference can come from title-generation (not assistant rows) and from sessions whose messages were deleted/reverted.");
         }
       }catch(e){/* session_v2 tidak ada: lewati cross-check */}
     }
-    notes.push("Isi prompt/completion tidak dibaca. Fork belum di-dedup; file -wal yang belum ter-checkpoint bisa membuat baris terbaru hilang bila hanya opencode.db yang diunggah (tutup OpenCode dulu atau salin -wal juga).");
+    notes.push("Prompt/completion contents are not read. Forks are not deduped yet; a -wal file that has not been checkpointed can make the newest rows disappear if only opencode.db is uploaded (close OpenCode first or copy the -wal file too).");
     return {rows:rows,report:{platform:"opencode",records:rows.length,skipped:skippedList,notes:notes,costTotal:Math.round(costTotal*10000)/10000,costCurrency:"USD"}};
   }finally{db.close();}
 }
 /* OPENCODE-ADAPTER-END */
 function parseDB(buf){
-  if(!SQL)throw new Error("Mesin SQLite belum siap, coba lagi sebentar.");
+  if(!SQL)throw new Error("The SQLite engine is not ready yet, try again in a moment.");
   var db=new SQL.Database(new Uint8Array(buf));
   try{
     var tables=db.exec("SELECT name FROM sqlite_master WHERE type='table'");
     var names=tables.length?tables[0].values.map(function(r){return r[0];}):[];
-    if(names.indexOf("usageHistory")<0)throw new Error("Tabel usageHistory tidak ketemu. Pastikan ini file data.sqlite 9Router.");
+    if(names.indexOf("usageHistory")<0)throw new Error("The usageHistory table was not found. Make sure this is the 9Router data.sqlite file.");
     var cols=db.exec("PRAGMA table_info(usageHistory)")[0].values.map(function(r){return r[1];});
     function has(c){return cols.indexOf(c)>=0;}
     var sel=[];
@@ -1032,7 +1032,7 @@ function parseDB(buf){
       }
       return parseDBSlow(db,sel);
     }
-    if(fastRes&&fastRes.length)throw new Error("usageHistory kosong, tidak ada request yang tercatat.");
+    if(fastRes&&fastRes.length)throw new Error("usageHistory is empty, no requests are recorded.");
     return parseDBSlow(db,sel);
   }finally{db.close();}
 }
@@ -1096,7 +1096,7 @@ function detectFormat(buf){
   }
   if(b.length>=4&&b[0]===0x50&&b[1]===0x4B&&((b[2]===0x03&&b[3]===0x04)||(b[2]===0x05&&b[3]===0x06)))return {kind:"zip"};
   if(b.length>=4&&b[0]===0x37&&b[1]===0x7F&&b[2]===0x06&&(b[3]===0x82||b[3]===0x83))
-    throw new Error("Ini file -wal OpenCode (write-ahead log), bukan database utamanya. Upload file opencode.db-nya; tutup OpenCode dulu supaya isi -wal tersimpan ke database, atau salin file -wal bersama .db-nya.");
+    throw new Error("This is an OpenCode -wal file (write-ahead log), not the main database. Upload the opencode.db file; close OpenCode first so the -wal contents are saved into the database, or copy the -wal file together with the .db.");
   var text=null;
   try{text=new TextDecoder("utf-8",{fatal:false}).decode(b);}catch(e){text=null;}
   if(text!==null){
@@ -1111,14 +1111,14 @@ function detectFormat(buf){
       for(var hi=0;hi<hdr.length;hi++){if(known.indexOf(hdr[hi])>=0)return {kind:"csv",text:text};}
     }
   }
-  throw new Error("Format file tidak dikenali. Yang diterima: data.sqlite 9Router, opencode.db OpenCode, state.vscdb Cursor, ZIP ekspor ChatGPT/Claude/Gemini, JSON ChatGPT/Gemini/OpenRouter/LiteLLM/generik, JSONL Codex/Claude Code/generik, CSV OpenRouter/LiteLLM/generik, server.log Ollama, atau .conversation.json LM Studio. File ini bukan salah satunya (dicek dari isi file, bukan namanya).");
+  throw new Error("File format is not recognized. Accepted: 9Router data.sqlite, OpenCode opencode.db, Cursor state.vscdb, ChatGPT/Claude/Gemini export ZIPs, ChatGPT/Gemini/OpenRouter/LiteLLM/generic JSON, Codex/Claude Code/generic JSONL, OpenRouter/LiteLLM/generic CSV, Ollama server.log, or LM Studio .conversation.json. This file is none of those (checked from file contents, not its name).");
 }
 /* Platform sebuah file SQLite dilihat dari TABEL-nya, bukan dari nama
    atau ekstensi: data.sqlite 9Router dan opencode.db OpenCode sama-sama
    SQLite. Prioritas bila dua-duanya ada (praktis tidak terjadi):
    usageHistory menang. */
 function detectSqlitePlatform(buf){
-  if(!SQL)throw new Error("Mesin SQLite belum siap, coba lagi sebentar.");
+  if(!SQL)throw new Error("The SQLite engine is not ready yet, try again in a moment.");
   var db=new SQL.Database(new Uint8Array(buf));
   try{
     var tables=db.exec("SELECT name FROM sqlite_master WHERE type='table'");
@@ -1127,7 +1127,7 @@ function detectSqlitePlatform(buf){
     if(names.indexOf("session_message")>=0||names.indexOf("message")>=0)return "opencode";
     if(names.indexOf("cursorDiskKV")>=0)return "cursor";
     if(isGenericSqlite(db,names))return "generic";
-    throw new Error("File SQLite ini tidak berisi tabel yang dikenali. Yang dicari: usageHistory (9Router), session_message/message (OpenCode), cursorDiskKV (Cursor), atau tabel generik (kolom timestamp + model/provider/token). Tabel yang ada: "+(names.length?names.join(", "):"(tidak ada)")+".");
+    throw new Error("This SQLite file contains no recognized table. Looked for: usageHistory (9Router), session_message/message (OpenCode), cursorDiskKV (Cursor), or a generic table (timestamp + model/provider/token columns). Tables present: "+(names.length?names.join(", "):"(none)")+".");
   }finally{db.close();}
 }
 /* CRC-32 (IEEE) untuk integritas entri ZIP. */
@@ -1151,7 +1151,7 @@ function findEOCD(b){
   return -1;
 }
 async function inflateRaw(comp){
-  if(typeof DecompressionStream==="undefined")throw new Error("Browser ini tidak mendukung DecompressionStream (butuh Chrome 80+, Firefox 113+, Safari 16.4+). Pakai browser yang lebih baru untuk membuka ZIP.");
+  if(typeof DecompressionStream==="undefined")throw new Error("This browser does not support DecompressionStream (needs Chrome 80+, Firefox 113+, Safari 16.4+). Use a newer browser to open ZIP files.");
   var out=await new Response(new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
   return new Uint8Array(out);
 }
@@ -1164,35 +1164,35 @@ async function inflateRaw(comp){
 async function unzip(buf){
   var b=new Uint8Array(buf);
   var e=findEOCD(b);
-  if(e<0)throw new Error("ZIP rusak: penanda akhir arsip (EOCD) tidak ketemu.");
+  if(e<0)throw new Error("ZIP is corrupt: end-of-archive marker (EOCD) not found.");
   var disk=u16le(b,e+4),cdDisk=u16le(b,e+6),countDisk=u16le(b,e+8),countTotal=u16le(b,e+10);
   var cdSize=u32le(b,e+12),cdOff=u32le(b,e+16);
-  if(disk!==0||cdDisk!==0)throw new Error("ZIP multi-disk tidak didukung.");
-  if(countDisk===0xFFFF||countTotal===0xFFFF||cdSize===0xFFFFFFFF||cdOff===0xFFFFFFFF)throw new Error("ZIP64 belum didukung. Ekspor di bawah 4 GB saja yang bisa dibuka.");
-  if(countTotal===0)throw new Error("ZIP kosong, tidak ada file di dalamnya.");
+  if(disk!==0||cdDisk!==0)throw new Error("Multi-disk ZIPs are not supported.");
+  if(countDisk===0xFFFF||countTotal===0xFFFF||cdSize===0xFFFFFFFF||cdOff===0xFFFFFFFF)throw new Error("ZIP64 is not supported yet. Only exports under 4 GB can be opened.");
+  if(countTotal===0)throw new Error("ZIP is empty, there are no files inside.");
   var entries=[],p=cdOff;
   for(var n=0;n<countTotal;n++){
-    if(p+46>b.length||!(b[p]===0x50&&b[p+1]===0x4B&&b[p+2]===0x01&&b[p+3]===0x02))throw new Error("ZIP rusak: direktori pusat tidak bisa dibaca (entri ke-"+(n+1)+").");
+    if(p+46>b.length||!(b[p]===0x50&&b[p+1]===0x4B&&b[p+2]===0x01&&b[p+3]===0x02))throw new Error("ZIP is corrupt: central directory cannot be read (entry "+(n+1)+").");
     var flags=u16le(b,p+8),method=u16le(b,p+10),crc=u32le(b,p+16),compSize=u32le(b,p+20),uncompSize=u32le(b,p+24);
     var nameLen=u16le(b,p+28),extraLen=u16le(b,p+30),commentLen=u16le(b,p+32),localOff=u32le(b,p+42);
     var name=new TextDecoder("utf-8",{fatal:false}).decode(b.slice(p+46,p+46+nameLen));
     p+=46+nameLen+extraLen+commentLen;
     if(name.charAt(name.length-1)==="/")continue;
-    if(flags&0x01)throw new Error("Entri ZIP terenkripsi tidak didukung: "+name);
-    if(uncompSize>268435456)throw new Error("Entri ZIP terlalu besar (>256 MB): "+name);
-    if(localOff+30>b.length||!(b[localOff]===0x50&&b[localOff+1]===0x4B&&b[localOff+2]===0x03&&b[localOff+3]===0x04))throw new Error("ZIP rusak: header lokal tidak ketemu untuk "+name+".");
+    if(flags&0x01)throw new Error("Encrypted ZIP entries are not supported: "+name);
+    if(uncompSize>268435456)throw new Error("ZIP entry too large (>256 MB): "+name);
+    if(localOff+30>b.length||!(b[localOff]===0x50&&b[localOff+1]===0x4B&&b[localOff+2]===0x03&&b[localOff+3]===0x04))throw new Error("ZIP is corrupt: local header not found for "+name+".");
     var lhNameLen=u16le(b,localOff+26),lhExtraLen=u16le(b,localOff+28);
     var dataStart=localOff+30+lhNameLen+lhExtraLen;
-    if(dataStart+compSize>b.length)throw new Error("ZIP rusak: data entri terpotong: "+name);
+    if(dataStart+compSize>b.length)throw new Error("ZIP is corrupt: entry data is truncated: "+name);
     var comp=b.slice(dataStart,dataStart+compSize),data;
     if(method===0)data=comp;
     else if(method===8)data=await inflateRaw(comp);
-    else throw new Error("Metode kompresi ZIP "+method+" tidak didukung (hanya stored/deflate): "+name);
-    if(data.length!==uncompSize)throw new Error("ZIP rusak: ukuran hasil dekompresi tidak cocok untuk "+name+".");
-    if(crc32(data)!==crc)throw new Error("ZIP rusak: CRC tidak cocok untuk "+name+" (file korup atau tidak lengkap).");
+    else throw new Error("Metode kompresi ZIP "+method+" is not supported (only stored/deflate): "+name);
+    if(data.length!==uncompSize)throw new Error("ZIP is corrupt: decompressed size does not match for "+name+".");
+    if(crc32(data)!==crc)throw new Error("ZIP is corrupt: CRC does not match for "+name+" (file is corrupt or incomplete).");
     entries.push({name:name,data:data});
   }
-  if(!entries.length)throw new Error("ZIP hanya berisi folder, tidak ada file di dalamnya.");
+  if(!entries.length)throw new Error("ZIP contains only folders, no files inside.");
   return entries;
 }
 /* Kenali conversations.json ChatGPT dari strukturnya (array percakapan,
@@ -1219,7 +1219,7 @@ function isJsonLines(text){
   return total>0&&ok===total;
 }
 function adapterMissing(platform,what){
-  return new Error("Adapter "+platform+" belum tersedia di build ini ("+what+"). File dikenali sebagai "+what+", tapi adapter-nya belum ditulis, bukan salah file kamu.");
+  return new Error("Adapter "+platform+" is not available in this build ("+what+"). File recognized as "+what+", but its adapter has not been written yet, this is not your file’s fault.");
 }
 /* Akurasi default per platform chat (DIAGNOSIS §3 + EXPORT-FORMATS.md).
    OpenCode TIDAK di sini: costAccuracy-nya kondisional (lihat
@@ -1250,7 +1250,7 @@ function applyAdapterMeta(stats,platform,report,tokensAccuracy,costAccuracy){
   return stats;
 }
 function statsFromAdapter(platform,res){
-  if(!res.rows||!res.rows.length)throw new Error("Tidak ada baris yang bisa diimpor dari "+platform+".");
+  if(!res.rows||!res.rows.length)throw new Error("No rows could be imported from "+platform+".");
   var meta=ADAPTER_META[platform]||{};
   var tokAcc=(res.report&&res.report.tokensAccuracy&&(res.report.tokensAccuracy==="actual"||res.report.tokensAccuracy==="estimated"||res.report.tokensAccuracy==="unavailable"))?res.report.tokensAccuracy:meta.tokensAccuracy;
   var costAcc=(res.report&&res.report.costAccuracy&&(res.report.costAccuracy==="actual"||res.report.costAccuracy==="estimated"||res.report.costAccuracy==="unavailable"))?res.report.costAccuracy:meta.costAccuracy;
@@ -1269,13 +1269,13 @@ function adapt9Router(buf,importId){
     records:stats.total,
     skipped:[],
     notes:[
-      "Sumber: tabel usageHistory, hanya SELECT; tabel apiKeys tidak pernah dibaca.",
-      "Token actual dari kolom promptTokens/completionTokens; bila keduanya 0 tapi kolom tokens ada isinya, seluruh nilai tokens dihitung sebagai input.",
-      "Biaya tercatat tanpa satuan mata uang (currency null); tampil tanpa simbol mata uang.",
-      "Request gagal tidak tercatat di sumber ini, jadi tidak ada tingkat keberhasilan."
+      "Source: usageHistory table, SELECT only; the apiKeys table is never read.",
+      "Token actual from the promptTokens/completionTokens columns; if both are 0 but the tokens column has a value, the whole tokens value counts as input.",
+      "Cost is recorded with no currency unit (currency null); shown with no currency symbol.",
+      "Failed requests are not recorded in this source, so there is no success rate."
     ]
   };
-  if(stats._skippedTimestamp)report.skipped.push({reason:"timestamp tidak bisa dibaca",count:stats._skippedTimestamp});
+  if(stats._skippedTimestamp)report.skipped.push({reason:"timestamp cannot be read",count:stats._skippedTimestamp});
   delete stats._skippedTimestamp;
   return applyAdapterMeta(stats,"9router",report,"actual","actual");
 }
@@ -1294,7 +1294,7 @@ function adapt9Router(buf,importId){
    (startTime/spend) -> OpenRouter (date+provider/requests) -> generic.
    JSONL: Codex -> Claude Code -> generic. */
 function skippedSummary(rep){
-  if(!rep||!Array.isArray(rep.skipped)||!rep.skipped.length)return "tidak ada baris";
+  if(!rep||!Array.isArray(rep.skipped)||!rep.skipped.length)return "no rows";
   return rep.skipped.map(function(x){return x.reason+" "+x.count;}).join(", ");
 }
 function sniffJsonlPlatform(text){
@@ -1389,19 +1389,19 @@ function callAdapter(platform,input){
     return adaptCodex(input,importIdFor("codex"));
   }
   if(platform==="claudecode"){
-    if(typeof adaptClaudeCode!=="function")throw adapterMissing("Claude Code","transkrip JSONL Claude Code (~/.claude/projects/...)");
+    if(typeof adaptClaudeCode!=="function")throw adapterMissing("Claude Code","Claude Code JSONL transcript (~/.claude/projects/...)");
     return adaptClaudeCode(input,importIdFor("claudecode"));
   }
   if(platform==="openrouter"){
-    if(typeof adaptOpenRouter!=="function")throw adapterMissing("OpenRouter","ekspor OpenRouter (Activity JSON/CSV)");
+    if(typeof adaptOpenRouter!=="function")throw adapterMissing("OpenRouter","OpenRouter export (Activity JSON/CSV)");
     return adaptOpenRouter(input,importIdFor("openrouter"));
   }
   if(platform==="litellm"){
-    if(typeof adaptLiteLLM!=="function")throw adapterMissing("LiteLLM","ekspor LiteLLM (JSON/CSV /spend/logs/v2)");
+    if(typeof adaptLiteLLM!=="function")throw adapterMissing("LiteLLM","LiteLLM export (JSON/CSV /spend/logs/v2)");
     return adaptLiteLLM(input,importIdFor("litellm"));
   }
   if(platform==="ollama"){
-    if(typeof adaptOllama!=="function")throw adapterMissing("Ollama","server.log Ollama (~/.ollama/logs/server.log)");
+    if(typeof adaptOllama!=="function")throw adapterMissing("Ollama","Ollama server.log (~/.ollama/logs/server.log)");
     return adaptOllama(input,importIdFor("ollama"));
   }
   if(platform==="lmstudio"){
@@ -1409,23 +1409,23 @@ function callAdapter(platform,input){
     return adaptLMStudio(input,importIdFor("lmstudio"));
   }
   if(platform==="generic"){
-    if(typeof adaptGeneric!=="function")throw adapterMissing("File generik","CSV/JSON/JSONL/SQLite generik");
+    if(typeof adaptGeneric!=="function")throw adapterMissing("Generic file","generic CSV/JSON/JSONL/SQLite");
     return adaptGeneric(input,importIdFor("generic"));
   }
-  throw new Error("Platform tidak dikenal: "+platform);
+  throw new Error("Unknown platform: "+platform);
 }
 function emptyErrorMessage(platform){
-  if(platform==="gemini")return "Tidak ada request Gemini yang bisa diimpor";
-  if(platform==="codex")return "Tidak ada request Codex yang bisa diimpor";
-  if(platform==="claudecode")return "Tidak ada balasan Claude Code yang bisa diimpor";
-  if(platform==="openrouter")return "Tidak ada request OpenRouter yang bisa diimpor";
-  if(platform==="litellm")return "Tidak ada request LiteLLM yang bisa diimpor";
-  if(platform==="cursor")return "Tidak ada percakapan Cursor yang bisa diimpor";
-  if(platform==="ollama")return "Tidak ada request Ollama yang bisa diimpor";
-  if(platform==="lmstudio")return "Tidak ada balasan LM Studio yang bisa diimpor";
-  if(platform==="generic")return "Tidak ada baris generik yang bisa diimpor";
-  if(platform==="chatgpt")return "Tidak ada percakapan ChatGPT yang bisa diimpor";
-  return "Tidak ada baris yang bisa diimpor";
+  if(platform==="gemini")return "No Gemini requests could be imported";
+  if(platform==="codex")return "No Codex requests could be imported";
+  if(platform==="claudecode")return "No Claude Code replies could be imported";
+  if(platform==="openrouter")return "No OpenRouter requests could be imported";
+  if(platform==="litellm")return "No LiteLLM requests could be imported";
+  if(platform==="cursor")return "No Cursor conversations could be imported";
+  if(platform==="ollama")return "No Ollama requests could be imported";
+  if(platform==="lmstudio")return "No LM Studio replies could be imported";
+  if(platform==="generic")return "No generic rows could be imported";
+  if(platform==="chatgpt")return "No ChatGPT conversations could be imported";
+  return "No rows could be imported";
 }
 function statsFromAdapterChecked(platform,res,emptyMsg){
   if(!res.rows||!res.rows.length)throw new Error(emptyMsg+" ("+skippedSummary(res.report)+").");
@@ -1433,7 +1433,7 @@ function statsFromAdapterChecked(platform,res,emptyMsg){
 }
 function routeText(text,fileName){
   var plat=detectTextPlatform(text);
-  if(!plat)throw new Error("Struktur teks tidak dikenali. Yang diterima: conversations.json ChatGPT, MyActivity.json Gemini, JSONL Codex/Claude Code, ekspor JSON/CSV OpenRouter/LiteLLM, server.log Ollama, .conversation.json LM Studio, atau CSV/JSON/JSONL generik (kolom timestamp + model/provider/token).");
+  if(!plat)throw new Error("Text structure is not recognized. Accepted: ChatGPT conversations.json, Gemini MyActivity.json, Codex/Claude Code JSONL, OpenRouter/LiteLLM JSON/CSV exports, Ollama server.log, LM Studio .conversation.json, or generic CSV/JSON/JSONL (timestamp + model/provider/token columns).");
   var res=callAdapter(plat,text);
   return statsFromAdapterChecked(plat,res,emptyErrorMessage(plat));
 }
@@ -1466,15 +1466,15 @@ function mergeAdapterResults(platform,results){
   return {rows:rows,report:{platform:platform,records:records,skipped:skList,notes:notes,tokensAccuracy:tokAcc,costAccuracy:costAcc,costTotal:costKnown?costTotal:null,costCurrency:costCurrency}};
 }
 function routeCursor(buf){
-  if(typeof adaptCursor!=="function")throw adapterMissing("Cursor","state.vscdb Cursor (tabel cursorDiskKV)");
+  if(typeof adaptCursor!=="function")throw adapterMissing("Cursor","Cursor state.vscdb (cursorDiskKV table)");
   var res=adaptCursor(buf,importIdFor("cursor"));
-  if(!res.rows||!res.rows.length)throw new Error("Tidak ada percakapan Cursor yang bisa diimpor ("+skippedSummary(res.report)+").");
+  if(!res.rows||!res.rows.length)throw new Error("No Cursor conversations could be imported ("+skippedSummary(res.report)+").");
   return statsFromAdapter("cursor",res);
 }
 function routeGeneric(buf){
-  if(typeof adaptGeneric!=="function")throw adapterMissing("File generik","SQLite generik (tabel dengan kolom timestamp + model/provider/token)");
+  if(typeof adaptGeneric!=="function")throw adapterMissing("Generic file","Generic SQLite (table with timestamp + model/provider/token columns)");
   var res=adaptGeneric(buf,importIdFor("generic"));
-  if(!res.rows||!res.rows.length)throw new Error("Tidak ada baris generik yang bisa diimpor ("+skippedSummary(res.report)+").");
+  if(!res.rows||!res.rows.length)throw new Error("No generic rows could be imported ("+skippedSummary(res.report)+").");
   return statsFromAdapter("generic",res);
 }
 /* Satu tabel dengan kolom timestamp + satu kolom model/provider/token
@@ -1496,11 +1496,11 @@ function isGenericSqlite(db,names){
 }
 
 function routeOpenCode(buf){
-  if(typeof adaptOpenCode!=="function")throw adapterMissing("OpenCode","opencode.db (tabel session_message/message)");
+  if(typeof adaptOpenCode!=="function")throw adapterMissing("OpenCode","opencode.db (session_message/message tables)");
   var res=adaptOpenCode(buf,importIdFor("opencode"));
   if(!res.rows||!res.rows.length){
-    var sk=(res.report&&res.report.skipped)?res.report.skipped.map(function(s){return s.reason+" "+s.count;}).join(", "):"tidak ada baris assistant";
-    throw new Error("Tidak ada request OpenCode yang bisa diimpor ("+sk+").");
+    var sk=(res.report&&res.report.skipped)?res.report.skipped.map(function(s){return s.reason+" "+s.count;}).join(", "):"no assistant rows";
+    throw new Error("No OpenCode requests could be imported ("+sk+").");
   }
   var stats=computeStats(res.rows);
   var costAcc=(res.report&&typeof res.report.costTotal==="number"&&res.report.costTotal>0)?"actual":"unavailable";
@@ -1533,8 +1533,8 @@ async function routeImport(buf,fileName){
       if(/(^|\/)conversations\.json$/.test(entries[j].name)||/(^|\/)conversations-\d+\.json$/.test(entries[j].name))convEntries.push(entries[j]);
     }
     if(convEntries.length){
-      for(var cx=0;cx<entries.length;cx++){if(/\.conversation\.json$/i.test(entries[cx].name))throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");}
-      if(typeof adaptChatGPT!=="function")throw adapterMissing("ChatGPT","ekspor ChatGPT (conversations.json di dalam ZIP)");
+      for(var cx=0;cx<entries.length;cx++){if(/\.conversation\.json$/i.test(entries[cx].name))throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");}
+      if(typeof adaptChatGPT!=="function")throw adapterMissing("ChatGPT","ChatGPT export (conversations.json inside the ZIP)");
       var convInput;
       if(convEntries.length===1){convInput=new TextDecoder("utf-8").decode(convEntries[0].data);}
       else{convInput=convEntries.map(function(e){return JSON.parse(new TextDecoder("utf-8").decode(e.data));});}
@@ -1545,7 +1545,7 @@ async function routeImport(buf,fileName){
       if(/(^|\/)usage\.json$/.test(entries[k].name)||/(^|\/)conversations-\d+\.zip$/.test(entries[k].name)||/(^|\/)manifest.*\.json$/i.test(entries[k].name)){claudeHint=true;break;}
     }
     if(claudeHint){
-      if(typeof adaptClaude!=="function")throw adapterMissing("Claude","ekspor Claude (usage.json / conversations-000.zip di dalam ZIP)");
+      if(typeof adaptClaude!=="function")throw adapterMissing("Claude","Claude export (usage.json / conversations-000.zip inside the ZIP)");
       var filesMap={};
       entries.forEach(function(e){filesMap[e.name]=e.data;});
       for(var m=0;m<entries.length;m++){
@@ -1561,11 +1561,11 @@ async function routeImport(buf,fileName){
       if(/(^|\/)MyActivity\.json$/i.test(entries[g].name))gemEntries.push(entries[g]);
     }
     if(gemEntries.length){
-      if(typeof adaptGemini!=="function")throw adapterMissing("Gemini","MyActivity.json Gemini di dalam ZIP Takeout");
+      if(typeof adaptGemini!=="function")throw adapterMissing("Gemini","Gemini MyActivity.json inside the Takeout ZIP");
       var filesMapG={};
       entries.forEach(function(e){filesMapG[e.name]=e.data;});
       var resG2=adaptGemini(new Map(Object.entries(filesMapG)),importIdFor("gemini"));
-      if(!resG2.rows||!resG2.rows.length)throw new Error("Tidak ada request Gemini yang bisa diimpor ("+skippedSummary(resG2.report)+").");
+      if(!resG2.rows||!resG2.rows.length)throw new Error("No Gemini requests could be imported ("+skippedSummary(resG2.report)+").");
       return statsFromAdapter("gemini",resG2);
     }
     var lmEntries=[];
@@ -1573,12 +1573,12 @@ async function routeImport(buf,fileName){
       if(/\.conversation\.json$/i.test(entries[lm].name))lmEntries.push(entries[lm]);
     }
     if(lmEntries.length){
-      for(var lx=0;lx<entries.length;lx++){if(/\.log$/i.test(entries[lx].name))throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");}
-      if(typeof adaptLMStudio!=="function")throw adapterMissing("LM Studio",".conversation.json LM Studio di dalam ZIP");
+      for(var lx=0;lx<entries.length;lx++){if(/\.log$/i.test(entries[lx].name))throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");}
+      if(typeof adaptLMStudio!=="function")throw adapterMissing("LM Studio",".conversation.json LM Studio inside the ZIP");
       var filesMapL={};
       lmEntries.forEach(function(e){filesMapL[e.name]=e.data;});
       var resL=adaptLMStudio(new Map(Object.entries(filesMapL)),importIdFor("lmstudio"));
-      if(!resL.rows||!resL.rows.length)throw new Error("Tidak ada balasan LM Studio yang bisa diimpor ("+skippedSummary(resL.report)+").");
+      if(!resL.rows||!resL.rows.length)throw new Error("No LM Studio replies could be imported ("+skippedSummary(resL.report)+").");
       return statsFromAdapter("lmstudio",mergeAdapterResults("lmstudio",[resL]));
     }
     var textEntries=[];
@@ -1599,14 +1599,14 @@ async function routeImport(buf,fileName){
           if(tr.rows&&tr.rows.length)textResults.push(tr);
         }catch(e){lastTextErr=e;}
       }
-      if(textMixed)throw new Error("ZIP ini berisi ekspor dari dua platform berbeda. Unggah satu platform per ZIP.");
+      if(textMixed)throw new Error("This ZIP contains exports from two different platforms. Upload one platform per ZIP.");
       if(textResults.length){
         if(textResults.length===1)return statsFromAdapterChecked(textPlat,textResults[0],emptyErrorMessage(textPlat));
         return statsFromAdapter(textPlat,mergeAdapterResults(textPlat,textResults));
       }
       if(lastTextErr)throw lastTextErr;
     }
-    throw new Error("ZIP ini tidak berisi file ekspor yang dikenali. Yang dicari: data.sqlite 9Router, opencode.db OpenCode, state.vscdb Cursor, conversations.json (ChatGPT), ekspor Claude (usage.json / conversations-000.zip), MyActivity.json (Gemini), .conversation.json LM Studio, server.log Ollama, JSONL Codex/Claude Code, atau CSV/JSON OpenRouter/LiteLLM/generik. Isi ZIP: "+names.slice(0,8).join(", ")+(names.length>8?" ...":""));
+    throw new Error("This ZIP contains no recognized export file. Looked for: 9Router data.sqlite, OpenCode opencode.db, Cursor state.vscdb, conversations.json (ChatGPT), Claude export (usage.json / conversations-000.zip), MyActivity.json (Gemini), LM Studio .conversation.json, Ollama server.log, Codex/Claude Code JSONL, or OpenRouter/LiteLLM/generic CSV/JSON. ZIP contents: "+names.slice(0,8).join(", ")+(names.length>8?" ...":""));
   }
   return routeText(det.text,fileName);
 }
@@ -1626,7 +1626,7 @@ function importSourceLabel(stats){
   if(stats.source==="cursor")return "Cursor";
   if(stats.source==="ollama")return "Ollama";
   if(stats.source==="lmstudio")return "LM Studio";
-  if(stats.source==="generic")return "File generik";
+  if(stats.source==="generic")return "Generic file";
   return stats.source||"file";
 }
 /* GEMINI-ADAPTER-START */
@@ -1848,11 +1848,11 @@ function geminiNormalizeInput(input){
   var data=input;
   if(typeof input==="string"){
     try{data=JSON.parse(input);}
-    catch(e){throw new Error("Gemini: JSON tidak valid: "+e.message);}
+    catch(e){throw new Error("Gemini: JSON is not valid: "+e.message);}
   }else if(input instanceof Uint8Array){
     var text=new TextDecoder("utf-8").decode(input);
     try{data=JSON.parse(text);}
-    catch(e){throw new Error("Gemini: JSON tidak valid: "+e.message);}
+    catch(e){throw new Error("Gemini: JSON is not valid: "+e.message);}
   }else if(input instanceof Map){
     var found=null,foundName=null;
     input.forEach(function(v,k){
@@ -1861,16 +1861,16 @@ function geminiNormalizeInput(input){
         if(found===null||/Gemini Apps/i.test(k)){found=v;foundName=k;}
       }
     });
-    if(found===null)throw new Error("Gemini: tidak ada MyActivity.json di entri ZIP (yang ada: "+Array.from(input.keys()).slice(0,8).join(", ")+"). Pastikan ekspor Takeout My Activity / Gemini Apps ikut disertakan.");
+    if(found===null)throw new Error("Gemini: no MyActivity.json in the ZIP entries (present: "+Array.from(input.keys()).slice(0,8).join(", ")+"). Make sure the Takeout My Activity / Gemini Apps export is included.");
     var s=typeof found==="string"?found:new TextDecoder("utf-8").decode(found);
     try{data=JSON.parse(s);}
-    catch(e){throw new Error("Gemini: MyActivity.json ("+foundName+") rusak, JSON tidak bisa di-parse: "+e.message);}
+    catch(e){throw new Error("Gemini: MyActivity.json ("+foundName+") is corrupt, JSON cannot be parsed: "+e.message);}
   }
   if(Array.isArray(data))return data;
   if(data&&typeof data==="object"){
     if(Array.isArray(data.activities))return data.activities;
   }
-  throw new Error("Gemini: bentuk input tidak dikenali, harapkan teks/array MyActivity.json, objek {activities:[...]}, atau Map entri ZIP Takeout");
+  throw new Error("Gemini: input shape is not recognized, expected MyActivity.json text/array, an {activities:[...]} object, or a Takeout ZIP entry Map");
 }
 
 function adaptGemini(input,importId){
@@ -1920,11 +1920,11 @@ function adaptGemini(input,importId){
     });
   });
   var chatCount=Object.keys(chatIds).length+noLinkChats;
-  if(chatCount>0)notes.push(chatCount+" percakapan ("+Object.keys(chatIds).length+" dengan link chat, "+noLinkChats+" tanpa link) dari "+entries.length+" entri aktivitas.");
-  if(missingResponse>0)notes.push(missingResponse+" entri tanpa respons di Takeout (completion 0, prompt tetap dihitung); Takeout kadang tidak menyertakan respons dan tidak dibangun ulang.");
-  notes.push("Token estimated dari teks (ceil(karakter/4)); biaya unavailable (Takeout tidak mencatat biaya).");
-  notes.push("Model null di semua row: Takeout tidak mencatat model, Model DNA tidak bisa ditampilkan untuk Gemini dari ekspor ini.");
-  notes.push("Provider null di semua row: Gemini tidak mencatat provider.");
+  if(chatCount>0)notes.push(chatCount+" percakapan ("+Object.keys(chatIds).length+" with a chat link, "+noLinkChats+" without a link) from "+entries.length+" entri aktivitas.");
+  if(missingResponse>0)notes.push(missingResponse+" entries without a response in Takeout (completion 0, prompt still counted); Takeout sometimes omits responses and does not rebuild them.");
+  notes.push("Token estimated from text (ceil(characters/4)); cost unavailable (Takeout records no cost).");
+  notes.push("Model null in all rows: Takeout does not record a model, Model DNA cannot be shown for Gemini from this export.");
+  notes.push("Provider null in all rows: Gemini does not record a provider.");
   var skipped=Object.keys(skippedMap).map(function(k){return {reason:k,count:skippedMap[k]};});
   return {rows:rows,report:{platform:"gemini",records:rows.length,skipped:skipped,notes:notes,tokensAccuracy:"estimated"}};
 }
@@ -1966,7 +1966,7 @@ function adaptCodex(input, importId){
   var lines;
   if(typeof input==="string")lines=input.split(/\r\n|\n|\r/);
   else if(Array.isArray(input))lines=input;
-  else throw new Error("adaptCodex: input harus string JSONL atau array baris.");
+  else throw new Error("adaptCodex: input must be a JSONL string or an array of rows.");
   /* parseTs verbatim dari generator.html + guard rentang 2000-2100
      (pola adaptOpenCode): epoch 0 / junk tidak boleh jadi baris 1970. */
   function readTs(raw){
@@ -2040,15 +2040,15 @@ function adaptCodex(input, importId){
   }
   var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
   var notes=[];
-  notes.push("Sumber: satu file rollout JSONL Codex ("+lineCount+" baris non-kosong).");
-  notes.push("Token actual dari event token_count (delta total_token_usage kumulatif; last_token_usage tidak dijumlahkan, lihat header adapter). input sudah mencakup cached; reasoning adalah subset output, tidak ditambah.");
-  if(provider)notes.push("Provider terdeteksi dari session_meta: "+provider+".");
-  else notes.push("Provider tidak tercatat di session_meta (model_provider absen), provider null di semua baris.");
-  if(model)notes.push("Model terakhir yang terlihat: "+model+" (dari turn_context/session_state terbaru).");
-  else notes.push("Model tidak tercatat di turn_context mana pun, model null di semua baris.");
-  if(resets)notes.push("Counter kumulatif turun "+resets+"x (reset sesi), delta dihitung dari nilai kumulatif saat itu.");
-  notes.push("Biaya tidak tercatat di rollout Codex (hanya rate limit plan/used_percent): cost null, accuracy unavailable, bukan 0 dan bukan gratis.");
-  notes.push("Isi prompt/completion tidak dibaca. Baris selain token_count (response_item, task lifecycle, dsb.) adalah struktural dan tidak dihitung skipped.");
+  notes.push("Source: one Codex rollout JSONL file ("+lineCount+" non-empty rows).");
+  notes.push("Token actual from token_count events (delta of cumulative total_token_usage; last_token_usage is not summed, see the adapter header). Input already includes cached; reasoning is a subset of output, not added.");
+  if(provider)notes.push("Provider detected from session_meta: "+provider+".");
+  else notes.push("Provider is not recorded in session_meta (model_provider absent), provider null in all rows.");
+  if(model)notes.push("Last model seen: "+model+" (from the newest turn_context/session_state).");
+  else notes.push("Model is not recorded in any turn_context, model null in all rows.");
+  if(resets)notes.push("Cumulative counter dropped "+resets+"x (session reset), the delta is computed from the cumulative value at that point.");
+  notes.push("Cost is not recorded in Codex rollouts (only rate limit plan/used_percent): cost null, accuracy unavailable, not 0 and not free.");
+  notes.push("Prompt/completion contents are not read. Rows other than token_count (response_item, task lifecycle, etc.) are structural and are not counted as skipped.");
   return {rows:rows,report:{platform:"codex",records:rows.length,skipped:skippedList,notes:notes,
     tokensAccuracy:"actual",costAccuracy:"unavailable",costTotal:null,costCurrency:null}};
 }
@@ -2089,7 +2089,7 @@ function adaptClaudeCode(input, importId){
   var lines;
   if(typeof input==="string")lines=input.split(/\r\n|\n|\r/);
   else if(Array.isArray(input))lines=input;
-  else throw new Error("adaptClaudeCode: input harus string JSONL atau array baris.");
+  else throw new Error("adaptClaudeCode: input must be a JSONL string or an array of rows.");
   /* parseTs verbatim dari generator.html + guard rentang 2000-2100
      (pola adaptOpenCode): epoch 0 / junk tidak boleh jadi baris 1970. */
   function readTs(raw){
@@ -2145,12 +2145,12 @@ function adaptClaudeCode(input, importId){
   }
   var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
   var notes=[];
-  notes.push("Sumber: satu file transkrip JSONL Claude Code ("+lineCount+" baris non-kosong).");
-  notes.push("Token actual dari message.usage per balasan (prompt = input + cache_read + cache_creation; completion = output; thinking_tokens adalah subset output, tidak ditambah).");
-  notes.push("Dedup ganda: uuid yang sama (replay resume/rewind) dan message.id yang sama (satu balasan di bawah beberapa uuid) masing-masing hanya dihitung sekali, yang pertama dalam urutan file menang.");
-  notes.push("Panggilan API gagal (model <synthetic> / isApiErrorMessage) dibuang, bukan dihitung sebagai balasan.");
-  notes.push("Provider tidak tercatat di transkrip Claude Code, provider null di semua baris. Biaya tidak tercatat: cost null, accuracy unavailable, bukan 0 dan bukan gratis.");
-  notes.push("Isi prompt/completion tidak dibaca (message.content tidak disentuh). File subagent (subagents/agent-*.jsonl) tidak termasuk bila hanya file utama yang diunggah.");
+  notes.push("Source: one Claude Code JSONL transcript file ("+lineCount+" non-empty rows).");
+  notes.push("Token actual from message.usage per reply (prompt = input + cache_read + cache_creation; completion = output; thinking_tokens is a subset of output, not added).");
+  notes.push("Double dedup: the same uuid (resume/rewind replay) and the same message.id (one reply under several uuids) are each counted only once, the first in file order wins.");
+  notes.push("Failed API calls (model <synthetic> / isApiErrorMessage) are discarded, not counted as replies.");
+  notes.push("Provider is not recorded in Claude Code transcripts, provider null in all rows. Cost is not recorded: cost null, accuracy unavailable, not 0 and not free.");
+  notes.push("Prompt/completion contents are not read (message.content is untouched). Subagent files (subagents/agent-*.jsonl) are not included when only the main file is uploaded.");
   return {rows:rows,report:{platform:"claudecode",records:rows.length,skipped:skippedList,notes:notes,
     tokensAccuracy:"actual",costAccuracy:"unavailable",costTotal:null,costCurrency:null}};
 }
@@ -2294,15 +2294,15 @@ function openrouterParseCsv(text){
 
 function openrouterCsvToItems(text){
   var grid=openrouterParseCsv(text);
-  if(!grid.length)throw new Error("File CSV OpenRouter kosong.");
+  if(!grid.length)throw new Error("OpenRouter CSV file is empty.");
   var header=grid[0].map(function(h){return h.trim().toLowerCase();});
   function col(name){return header.indexOf(name);}
   var iDate=col("date");
-  if(iDate<0)throw new Error("CSV OpenRouter tidak punya kolom date. Header yang diterima memakai nama field ActivityItem resmi (date, model, provider_name, requests, prompt_tokens, completion_tokens, usage, byok_usage_inference, ...). Header yang terbaca: "+grid[0].join(", "));
+  if(iDate<0)throw new Error("OpenRouter CSV has no date column. The accepted header uses the official ActivityItem field names (date, model, provider_name, requests, prompt_tokens, completion_tokens, usage, byok_usage_inference, ...). Header read: "+grid[0].join(", "));
   var iModel=col("model"),iProv=col("provider_name"),iReq=col("requests");
   var iPrompt=col("prompt_tokens"),iComp=col("completion_tokens");
   var iUsage=col("usage"),iByok=col("byok_usage_inference");
-  if(iPrompt<0&&iComp<0)throw new Error("CSV OpenRouter tidak punya kolom prompt_tokens maupun completion_tokens. Ekspor ini tidak membawa hitungan token.");
+  if(iPrompt<0&&iComp<0)throw new Error("OpenRouter CSV has neither a prompt_tokens nor a completion_tokens column. This export carries no token counts.");
   var items=[];
   for(var r=1;r<grid.length;r++){
     var g=grid[r];
@@ -2335,11 +2335,11 @@ function adaptOpenRouter(input, importId){
   if(typeof input==="string"){
     var t=input.trim();
     if(t==="")
-      throw new Error("File OpenRouter kosong.");
+      throw new Error("OpenRouter file is empty.");
     if(t[0]==="{"||t[0]==="["){
       var parsed;
       try{parsed=JSON.parse(t);}
-      catch(e){throw new Error("File JSON OpenRouter tidak bisa di-parse: "+e.message);}
+      catch(e){throw new Error("OpenRouter JSON file cannot be parsed: "+e.message);}
       items=adaptOpenRouter._fromJson(parsed);
     }else{
       items=openrouterCsvToItems(t);
@@ -2347,7 +2347,7 @@ function adaptOpenRouter(input, importId){
   }else if(input&&typeof input==="object"){
     items=adaptOpenRouter._fromJson(input);
   }else{
-    throw new Error("Bentuk input OpenRouter tidak dikenali. Yang diterima: string JSON/CSV, objek {data:[...]} atau array ActivityItem, atau Uint8Array.");
+    throw new Error("OpenRouter input shape is not recognized. Accepted: a JSON/CSV string, a {data:[...]} object or ActivityItem array, or a Uint8Array.");
   }
   var rows=[],skipped={},costUsage=0,costByok=0,costKnown=0,byokPositive=false;
   var totalRequests=0,defaultedRequests=0;
@@ -2380,21 +2380,21 @@ function adaptOpenRouter(input, importId){
   }
   var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
   var notes=[];
-  notes.push("Sumber agregat harian per model+endpoint (ActivityItem GET /api/v1/activity): "+rows.length+" baris agregat mewakili "+totalRequests+" request.");
-  notes.push("Timestamp tiap baris = tanggalnya pada 00:00:00 UTC; distribusi jam tidak tersedia dari sumber ini, jadi peak hour / nightShare tidak bermakna.");
-  notes.push("Token actual (prompt_tokens, completion_tokens); reasoning sudah termasuk di completion, cache sudah termasuk di prompt, tidak ditambah ganda.");
-  if(defaultedRequests>0)notes.push(defaultedRequests+" baris tanpa kolom requests yang valid dihitung 1 request per baris.");
+  notes.push("Source: daily aggregates per model+endpoint (ActivityItem GET /api/v1/activity): "+rows.length+" aggregate rows represent "+totalRequests+" request.");
+  notes.push("Each row’s timestamp = its date at 00:00:00 UTC; no hourly distribution is available from this source, so peak hour / nightShare are meaningless.");
+  notes.push("Token actual (prompt_tokens, completion_tokens); reasoning is already included in completion, cache is already included in prompt, nothing is added twice.");
+  if(defaultedRequests>0)notes.push(defaultedRequests+" rows without a valid requests column count as 1 request per row.");
   var costTotal=null,costCurrency=null,costAccuracy="unavailable";
   if(costKnown>0){
     costTotal=Math.round((costUsage+costByok)*1000000)/1000000;
     costCurrency="USD";
     costAccuracy=byokPositive?"estimated":"actual";
-    notes.push("Biaya "+costAccuracy+" USD total "+costTotal+" (usage/kredit "+Math.round(costUsage*1000000)/1000000+" + BYOK "+Math.round(costByok*1000000)/1000000+"). BYOK adalah estimasi menurut docs OpenRouter (market rates, tanpa diskon), jadi bila BYOK > 0 akurasi keseluruhan estimated.");
+    notes.push("Cost "+costAccuracy+" USD total "+costTotal+" (usage/kredit "+Math.round(costUsage*1000000)/1000000+" + BYOK "+Math.round(costByok*1000000)/1000000+"). BYOK is an estimate per the OpenRouter docs (market rates, no discounts), so when BYOK > 0 the overall accuracy is estimated.");
   }else{
-    notes.push("Tidak ada baris yang membawa angka usage, jadi biaya unavailable (bukan 0).");
+    notes.push("No rows carry a usage number, so cost is unavailable (not 0).");
   }
-  notes.push("Sumber API activity hanya menyimpan 30 hari UTC terakhir; file ini tidak bisa mewakili setahun penuh kecuali pengguna mengumpulkan ekspor harian.");
-  notes.push("Docs tidak menyebut apakah angka requests mencakup request gagal; tidak ada klaim tingkat keberhasilan.");
+  notes.push("The activity API source only keeps the last 30 UTC days; this file cannot represent a full year unless the user collects daily exports.");
+  notes.push("The docs do not say whether the requests number includes failed requests; no success-rate claim is made.");
   return {rows:rows,report:{
     platform:"openrouter",
     records:rows.length,
@@ -2413,7 +2413,7 @@ function adaptOpenRouter(input, importId){
 adaptOpenRouter._fromJson=function(parsed){
   if(Array.isArray(parsed))return parsed;
   if(parsed&&typeof parsed==="object"&&Array.isArray(parsed.data))return parsed.data;
-  throw new Error("File JSON OpenRouter tidak dikenali. Yang diterima: respons GET /api/v1/activity sebagai file, yaitu {\"data\":[ActivityItem,...]} atau array [ActivityItem,...] polos.");
+  throw new Error("OpenRouter JSON file is not recognized. Accepted: a GET /api/v1/activity response as a file, i.e. {\"data\":[ActivityItem,...]} or a plain [ActivityItem,...] array.");
 };
 /* OPENROUTER-ADAPTER-END */
 /* LITELLM-ADAPTER-START */
@@ -2569,15 +2569,15 @@ function litellmParseCsv(text){
 
 function litellmCsvToItems(text){
   var grid=litellmParseCsv(text);
-  if(!grid.length)throw new Error("File CSV LiteLLM kosong.");
+  if(!grid.length)throw new Error("LiteLLM CSV file is empty.");
   var header=grid[0].map(function(h){return h.trim().toLowerCase();});
   function col(name){return header.indexOf(name);}
   var iStart=col("starttime"),iEnd=col("endtime");
-  if(iStart<0&&iEnd<0)throw new Error("CSV LiteLLM tidak punya kolom startTime maupun endTime. Header yang diterima memakai nama field spend log resmi (request_id, startTime, endTime, model, model_group, custom_llm_provider, prompt_tokens, completion_tokens, spend, status, ...). Header yang terbaca: "+grid[0].join(", "));
+  if(iStart<0&&iEnd<0)throw new Error("LiteLLM CSV has neither a startTime nor an endTime column. The accepted header uses the official spend log field names (request_id, startTime, endTime, model, model_group, custom_llm_provider, prompt_tokens, completion_tokens, spend, status, ...). Header read: "+grid[0].join(", "));
   var iModel=col("model"),iGroup=col("model_group"),iProv=col("custom_llm_provider");
   var iPrompt=col("prompt_tokens"),iComp=col("completion_tokens");
   var iSpend=col("spend"),iStatus=col("status");
-  if(iPrompt<0&&iComp<0)throw new Error("CSV LiteLLM tidak punya kolom prompt_tokens maupun completion_tokens. Ekspor ini tidak membawa hitungan token.");
+  if(iPrompt<0&&iComp<0)throw new Error("LiteLLM CSV has neither a prompt_tokens nor a completion_tokens column. This export carries no token counts.");
   var items=[];
   for(var r=1;r<grid.length;r++){
     var g=grid[r];
@@ -2611,11 +2611,11 @@ function adaptLiteLLM(input, importId){
   if(typeof input==="string"){
     var t=input.trim();
     if(t==="")
-      throw new Error("File LiteLLM kosong.");
+      throw new Error("LiteLLM file is empty.");
     if(t[0]==="{"||t[0]==="["){
       var parsed;
       try{parsed=JSON.parse(t);}
-      catch(e){throw new Error("File JSON LiteLLM tidak bisa di-parse: "+e.message);}
+      catch(e){throw new Error("LiteLLM JSON file cannot be parsed: "+e.message);}
       items=adaptLiteLLM._fromJson(parsed);
     }else{
       items=litellmCsvToItems(t);
@@ -2623,7 +2623,7 @@ function adaptLiteLLM(input, importId){
   }else if(input&&typeof input==="object"){
     items=adaptLiteLLM._fromJson(input);
   }else{
-    throw new Error("Bentuk input LiteLLM tidak dikenali. Yang diterima: string JSON/CSV, objek {data:[...]} / array spend log / array envelope, atau Uint8Array.");
+    throw new Error("LiteLLM input shape is not recognized. Accepted: a JSON/CSV string, a {data:[...]} object / spend log array / envelope array, or a Uint8Array.");
   }
   var rows=[],skipped={},costTotal=0,costKnown=0,costZero=0,costMissing=0;
   function bump(reason){skipped[reason]=(skipped[reason]||0)+1;}
@@ -2656,21 +2656,21 @@ function adaptLiteLLM(input, importId){
   }
   var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
   var notes=[];
-  notes.push("Sumber per-request (LiteLLM_SpendLogs, GET /spend/logs/v2): "+rows.length+" baris, tiap baris 1 request. Retry/fallback tercatat sebagai baris sendiri dan tidak di-dedup.");
-  notes.push("Model = kolom model (yang benar-benar dipakai), fallback model_group; provider = custom_llm_provider. Isi percakapan (kolom messages/response) tidak pernah dibaca.");
-  notes.push("Token actual (prompt_tokens, completion_tokens). Tidak ada hitungan token cache di spend log, jadi cached_tokens null.");
+  notes.push("Source: per-request (LiteLLM_SpendLogs, GET /spend/logs/v2): "+rows.length+" rows, each row is 1 request. Retries/fallbacks are recorded as their own rows and are not deduped.");
+  notes.push("Model = the model column (the one actually used), fallback model_group; provider = custom_llm_provider. Conversation contents (messages/response columns) are never read.");
+  notes.push("Token actual (prompt_tokens, completion_tokens). The spend log has no cache token counts, so cached_tokens is null.");
   var costTotalOut=null,costCurrency=null,costAccuracy="unavailable";
   if(costKnown>0){
     costTotalOut=Math.round(costTotal*1000000)/1000000;
     costCurrency="USD";
     costAccuracy="actual";
-    notes.push("Biaya actual USD total "+costTotalOut+" dari "+costKnown+" baris bercost > 0. Biaya dihitung gateway dari model cost map, bukan tagihan provider.");
+    notes.push("Actual cost, USD total "+costTotalOut+" from "+costKnown+" rows with cost > 0. Cost is computed by the gateway from the model cost map, not the provider bill.");
   }else{
-    notes.push("Tidak ada baris bercost > 0, jadi biaya unavailable (bukan 0).");
+    notes.push("No rows with cost > 0, so cost is unavailable (not 0).");
   }
-  notes.push(costZero+" baris bercost 0 (sentinel biaya tak diketahui: bisa model gratis, bisa tarif hilang menurut docs LiteLLM) dan "+costMissing+" baris tanpa angka spend; keduanya tidak masuk total biaya.");
-  if(skipped["request-gagal"])notes.push(skipped["request-gagal"]+" baris status failure dibuang (hanya request sukses yang dihitung, mengikuti 9Router); jumlahnya tercatat di skipped, bukan hilang diam-diam.");
-  notes.push("Total count /spend/logs/v2 dibatasi 10.000 (datanya tetap bisa diambil halaman demi halaman); ekspor yang hanya menyimpan halaman pertama akan undercount.");
+  notes.push(costZero+" rows with cost 0 (sentinel for unknown cost: could be a free model, could be a missing rate per the LiteLLM docs) and "+costMissing+" rows without a spend number; neither enters the total cost.");
+  if(skipped["request-gagal"])notes.push(skipped["request-gagal"]+" failure-status rows discarded (only successful requests count, following 9Router); the count is recorded in skipped, not silently dropped.");
+  notes.push("Total count for /spend/logs/v2 is capped at 10,000 (the data can still be fetched page by page); an export that only keeps the first page will undercount.");
   return {rows:rows,report:{
     platform:"litellm",
     records:rows.length,
@@ -2698,7 +2698,7 @@ adaptLiteLLM._fromJson=function(parsed){
     return out;
   }
   if(parsed&&typeof parsed==="object"&&Array.isArray(parsed.data))return parsed.data;
-  throw new Error("File JSON LiteLLM tidak dikenali. Yang diterima: respons GET /spend/logs/v2 sebagai file, yaitu {\"data\":[...]} atau array [...] polos (boleh gabungan beberapa envelope).");
+  throw new Error("LiteLLM JSON file is not recognized. Accepted: a GET /spend/logs/v2 response as a file, i.e. {\"data\":[...]} or a plain [...] array (a combination of several envelopes is allowed).");
 };
 /* LITELLM-ADAPTER-END */
 /* CURSOR-ADAPTER-START */
@@ -2720,7 +2720,7 @@ adaptLiteLLM._fromJson=function(parsed){
      tokenCount {inputTokens, outputTokens}.
    - type header: 1 = user, 2 = assistant, lain = thinking/tool/dll.
    Satu bubble assistant = 1 row (1 request), mengikuti kontrak V0.2
-   "satu respons = 1 request". Token ACTUAL bila tokenCount tercatat
+   "one response = 1 request". Token ACTUAL bila tokenCount tercatat
    (input>0 atau output>0); bila tidak ada, token ESTIMATED dari teks
    (ceil(panjang/4), rumus yang sama dengan adaptChatGPT V0.2):
    prompt dari teks user bubble terakhir sebelumnya, completion dari
@@ -2745,17 +2745,17 @@ function adaptCursor(input, importId){
   if(input && typeof input.exec === "function"){
     db = input; // objek Database sql.js, pola yang diminta router.
   }else{
-    if(typeof SQL === "undefined" || !SQL)throw new Error("Mesin SQLite belum siap, coba lagi sebentar.");
+    if(typeof SQL === "undefined" || !SQL)throw new Error("The SQLite engine is not ready yet, try again in a moment.");
     var bytes = input;
     if(bytes instanceof ArrayBuffer)bytes = new Uint8Array(bytes);
-    if(!bytes || typeof bytes.length !== "number")throw new Error("Input adaptCursor tidak dikenali: berikan objek Database sql.js atau byte file state.vscdb.");
+    if(!bytes || typeof bytes.length !== "number")throw new Error("adaptCursor input is not recognized: pass a sql.js Database object or the state.vscdb file bytes.");
     db = new SQL.Database(bytes);
     closeDb = true;
   }
   try{
     var tables = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
     var names = tables.length ? tables[0].values.map(function(r){ return r[0]; }) : [];
-    if(names.indexOf("cursorDiskKV") < 0)throw new Error("Tabel cursorDiskKV tidak ketemu. Pastikan ini file state.vscdb Cursor (User/workspaceStorage/<id>/state.vscdb), bukan file lain.");
+    if(names.indexOf("cursorDiskKV") < 0)throw new Error("The cursorDiskKV table was not found. Make sure this is the Cursor state.vscdb file (User/workspaceStorage/<id>/state.vscdb), not another file.");
     var kv = db.exec("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'composerData:%' OR key LIKE 'bubbleId:%'");
     var kvRows = kv.length ? kv[0].values : [];
     var composers = {}, bubbles = {};
@@ -2766,7 +2766,7 @@ function adaptCursor(input, importId){
       else if(k.indexOf("bubbleId:") === 0)bubbles[k] = v;
     });
     var composerIds = Object.keys(composers);
-    if(!composerIds.length)throw new Error("Tidak ada sesi Cursor (kunci composerData:*) di file ini. Pastikan ini state.vscdb workspace yang berisi chat Cursor, dan Cursor sudah ditutup sebelum file disalin.");
+    if(!composerIds.length)throw new Error("No Cursor sessions (composerData:* keys) in this file. Make sure this is the workspace state.vscdb that contains Cursor chats, and that Cursor was closed before the file was copied.");
     var rows = [], skipped = {};
     function bump(reason){ skipped[reason] = (skipped[reason] || 0) + 1; }
     function asText(v){
@@ -2858,11 +2858,11 @@ function adaptCursor(input, importId){
     rows.sort(function(a, b){ return a.d - b.d; });
     var skippedList = Object.keys(skipped).map(function(k){ return {reason: k, count: skipped[k]}; });
     var notes = [];
-    notes.push("Sumber: state.vscdb Cursor, tabel cursorDiskKV, kunci composerData:* + bubbleId:* (" + composerIds.length + " sesi composer, " + nUser + " bubble user, " + nAssistant + " bubble assistant, " + nOther + " bubble lain).");
-    notes.push("Token actual dari tokenCount pada " + nActual + " baris; token estimated dari teks (ceil(karakter/4)) pada " + nEstimated + " baris.");
-    notes.push("Provider null di semua row: Cursor tidak mencatat provider per bubble. Biaya unavailable: langganan, tidak ada biaya per request di file ini.");
-    notes.push("Satu bubble assistant = 1 request; turn agent multi-bubble dihitung per bubble, bukan per turn user. Isi prompt/completion tidak dibaca ke schema.");
-    notes.push("Tutup Cursor sebelum menyalin state.vscdb; file -wal yang belum ter-checkpoint bisa membuat baris terbaru hilang bila hanya .db yang diunggah.");
+    notes.push("Source: Cursor state.vscdb, cursorDiskKV table, composerData:* + bubbleId:* keys (" + composerIds.length + " sesi composer, " + nUser + " bubble user, " + nAssistant + " bubble assistant, " + nOther + " other bubbles).");
+    notes.push("Token actual from tokenCount on " + nActual + " rows; token estimated from text (ceil(characters/4)) on " + nEstimated + " rows.");
+    notes.push("Provider null in all rows: Cursor does not record a provider per bubble. Cost unavailable: subscription, no per-request cost in this file.");
+    notes.push("One assistant bubble = 1 request; a multi-bubble agent turn counts per bubble, not per user turn. Prompt/completion contents are not read into the schema.");
+    notes.push("Close Cursor before copying state.vscdb; a -wal file that has not been checkpointed can make the newest rows disappear if only the .db is uploaded.");
     return {rows: rows, report: {platform: "cursor", records: rows.length, skipped: skippedList, notes: notes, tokensAccuracy: nEstimated > 0 ? "estimated" : "actual"}};
   }finally{
     if(closeDb && db){ try{ db.close(); }catch(e){ /* abaikan */ } }
@@ -3095,20 +3095,20 @@ function mapNames(names) {
 function checkMinimum(mapping, sourceLabel, presentNames) {
   var missing = [];
   if (!mapping.mapped.timestamp) {
-    missing.push("kolom timestamp tidak ketemu (yang dikenali: " +
+    missing.push("timestamp column not found (recognized: " +
       TIMESTAMP_NAMES + ")");
   }
   var m = mapping.mapped;
   if (!(m.model || m.provider || m.prompt_tokens || m.completion_tokens ||
       m.tokens || m.cached_tokens)) {
-    missing.push("tidak ada satu pun kolom model / provider / token " +
-      "(yang dikenali: " + SECOND_NAMES + ")");
+    missing.push("not a single model / provider / token column " +
+      "(recognized: " + SECOND_NAMES + ")");
   }
   if (missing.length) {
-    throw new Error("File " + sourceLabel + " tidak bisa diimpor: kolom " +
-      "minimum tidak lengkap. " + missing.join(" ") +
-      " Kolom yang ada: " +
-      (presentNames.length ? presentNames.join(", ") : "(tidak ada)") + ".");
+    throw new Error("File " + sourceLabel + " cannot be imported: column " +
+      "minimum is incomplete. " + missing.join(" ") +
+      " Columns present: " +
+      (presentNames.length ? presentNames.join(", ") : "(none)") + ".");
   }
 }
 
@@ -3197,65 +3197,65 @@ function finishReport(mapping, ctx, rows, sourceRows, formatNote, extraNotes) {
   var used = Object.keys(mapping.mapped).map(function (f) {
     return f + " <- " + mapping.mapped[f];
   });
-  notes.push("Kolom dipakai: " + used.join("; ") + ".");
+  notes.push("Columns used: " + used.join("; ") + ".");
   if (mapping.unmapped.length) {
-    notes.push("Kolom tidak terpetakan (diabaikan): " +
+    notes.push("Unmapped columns (ignored): " +
       mapping.unmapped.join(", ") + ".");
   }
   if (mapping.duplicates.length) {
-    notes.push("Kolom duplikat setelah normalisasi (yang pertama dipakai, " +
+    notes.push("Duplicate columns after normalization (the first is used, " +
       "sisanya diabaikan): " + mapping.duplicates.join(", ") + ".");
   }
   var hasTokenCol = Object.keys(mapping.mapped).some(isTokenField);
   if (hasTokenCol) {
-    notes.push("Token actual dari kolom angka; bila prompt dan completion " +
-      "0/kosong tapi kolom tokens ada isinya, seluruh tokens dihitung " +
-      "sebagai input (mengikuti 9Router).");
+    notes.push("Token actual from numeric columns; if prompt and completion " +
+      "0/empty but the tokens column has a value, all tokens count " +
+      "as input (following 9Router).");
   } else {
-    notes.push("Tidak ada kolom token: prompt/completion 0 di semua row, " +
+    notes.push("No token columns: prompt/completion 0 in all rows, " +
       "tokensAccuracy unavailable.");
   }
   if (ctx.cachedFolded) {
-    notes.push("cached_tokens dijumlah ke prompt (mengikuti OpenCode: " +
-      "token cache adalah sisi input; asumsi: cached belum termasuk di " +
+    notes.push("cached_tokens is added to prompt (following OpenCode: " +
+      "cache tokens are on the input side; assumption: cached is not yet included in " +
       "prompt_tokens).");
   }
   if (ctx.fallbackTokens > 0) {
-    notes.push(ctx.fallbackTokens + " baris memakai kolom tokens sebagai " +
-      "input (prompt dan completion kosong/0).");
+    notes.push(ctx.fallbackTokens + " rows use the tokens column as " +
+      "input (prompt and completion empty/0).");
   }
   if (ctx.expanded > 0) {
-    notes.push(ctx.expanded + " baris sumber punya requests/count > 1 dan " +
-      "diekspansi ke beberapa row (token dibagi rata).");
+    notes.push(ctx.expanded + " source rows have requests/count > 1 and " +
+      "are expanded into several rows (tokens split evenly).");
   }
   var currency = pickCurrency(ctx);
   if (ctx.currencyOrder.length > 1) {
     var mix = ctx.currencyOrder.map(function (c) {
-      return c + " (" + ctx.currencies[c] + " baris)";
+      return c + " (" + ctx.currencies[c] + " rows)";
     });
-    notes.push("Mata uang campuran: " + mix.join(", ") + "; dipakai " +
-      currency + " (terbanyak).");
+    notes.push("Mixed currencies: " + mix.join(", ") + "; using " +
+      currency + " (most frequent).");
   }
   if (mapping.mapped.cost) {
     if (ctx.costKnown > 0 && Math.round(ctx.costTotal * 10000) / 10000 > 0) {
-      notes.push("Biaya actual total " +
+      notes.push("Actual cost total " +
         (Math.round(ctx.costTotal * 10000) / 10000) +
-        (currency ? " " + currency : " (satuan tidak diketahui, tampil " +
-        "tanpa simbol mata uang)") + " dari " + ctx.costKnown + " baris.");
+        (currency ? " " + currency : " (unit unknown, shown " +
+        "with no currency symbol)") + " from " + ctx.costKnown + " rows.");
     } else {
-      notes.push("Kolom biaya ada tapi tidak ada nilai > 0; costAccuracy " +
-        "unavailable (cost 0 adalah sentinel tak diketahui, bukan gratis).");
+      notes.push("A cost column exists but no value is > 0; costAccuracy " +
+        "unavailable (cost 0 is an unknown sentinel, not free).");
     }
   } else {
-    notes.push("Tidak ada kolom biaya: cost unavailable.");
+    notes.push("No cost column: cost unavailable.");
   }
   for (var i = 0; i < extraNotes.length; i++) notes.push(extraNotes[i]);
   if (!rows.length) {
     var why = skippedList.length ?
       skippedList.map(function (s) { return s.reason + " " + s.count; }).join(", ") :
-      "tidak ada baris sumber";
-    throw new Error("Tidak ada baris yang bisa diimpor dari file generic " +
-      "(" + sourceRows + " baris sumber, terlewat: " + why + ").");
+      "no source rows";
+    throw new Error("No rows could be imported from generic file " +
+      "(" + sourceRows + " source rows, skipped: " + why + ").");
   }
   var costTotal = Math.round(ctx.costTotal * 10000) / 10000;
   return {
@@ -3283,22 +3283,22 @@ function decodeText(input) {
     for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     return s;
   }
-  throw new Error("Input teks generic harus string, Uint8Array, atau " +
-    "ArrayBuffer; yang diterima: " + Object.prototype.toString.call(input) +
-    ". Untuk SQLite, berikan objek Database sql.js.");
+  throw new Error("Generic text input must be a string, Uint8Array, or " +
+    "ArrayBuffer; accepted: " + Object.prototype.toString.call(input) +
+    ". For SQLite, pass a sql.js Database object.");
 }
 
 /* --- CSV --- */
 function adaptCsv(text) {
   var t = text.replace(/^\uFEFF/, "");
-  if (t.trim() === "") throw new Error("File CSV kosong.");
+  if (t.trim() === "") throw new Error("CSV file is empty.");
   var parsed = parseCsv(t);
   var headerIdx = -1, header = null;
   for (var i = 0; i < parsed.length; i++) {
     var allEmpty = parsed[i].every(function (c) { return c.trim() === ""; });
     if (!allEmpty) { headerIdx = i; header = parsed[i]; break; }
   }
-  if (!header) throw new Error("File CSV kosong (tidak ada header).");
+  if (!header) throw new Error("CSV file is empty (no header).");
   var headers = header.map(function (h) { return h.trim(); });
   var mapping = mapNames(headers);
   checkMinimum(mapping, "CSV", headers.filter(function (h) { return h !== ""; }));
@@ -3317,7 +3317,7 @@ function adaptCsv(text) {
   }
   var rows = buildRows(records, ctx);
   var report = finishReport(mapping, ctx, rows, records.length,
-    "Format terdeteksi: CSV (" + records.length + " baris data, header: " +
+    "Detected format: CSV (" + records.length + " data rows, header: " +
     headers.join(", ") + ").", []);
   return { rows: rows, report: report };
 }
@@ -3325,7 +3325,7 @@ function adaptCsv(text) {
 /* --- JSON array / JSONL --- */
 function adaptJson(text) {
   var t = text.replace(/^\uFEFF/, "").trim();
-  if (t === "") throw new Error("File JSON kosong.");
+  if (t === "") throw new Error("JSON file is empty.");
   var ctx = newCtx();
   var objs = [];
   var formatNote = "";
@@ -3333,23 +3333,23 @@ function adaptJson(text) {
     var arr;
     try { arr = JSON.parse(t); }
     catch (e) {
-      throw new Error("File JSON tidak valid: " + e.message +
-        ". Adapter generic menerima array objek atau JSONL (satu objek " +
-        "per baris).");
+      throw new Error("JSON file is not valid: " + e.message +
+        ". The generic adapter accepts an array of objects or JSONL (one object " +
+        "per row).");
     }
     if (!Array.isArray(arr)) {
-      throw new Error("File JSON tidak valid: yang diterima array objek " +
-        "atau JSONL, bukan nilai lain.");
+      throw new Error("JSON file is not valid: an array of objects is accepted " +
+        "or JSONL, not another value.");
     }
     objs = arr;
-    formatNote = "Format terdeteksi: JSON array (" + objs.length + " objek).";
+    formatNote = "Detected format: JSON array (" + objs.length + " objects).";
   } else {
     var whole;
     try { whole = JSON.parse(t); } catch (e) { whole = null; }
     if (whole !== null && typeof whole === "object" && !Array.isArray(whole)) {
-      throw new Error("File JSON ini satu objek, bukan array atau JSONL. " +
-        "Adapter generic menerima array objek atau JSONL (satu objek per " +
-        "baris).");
+      throw new Error("This JSON file is one object, not an array or JSONL. " +
+        "The generic adapter accepts an array of objects or JSONL (one object per " +
+        "rows).");
     }
     var lines = t.split(/\r?\n/);
     var badLine = -1;
@@ -3363,14 +3363,14 @@ function adaptJson(text) {
       objs.push(o);
     }
     if (badLine > 0) {
-      throw new Error("File JSONL tidak valid di baris " + badLine +
-        ": baris itu bukan objek JSON. Adapter generic menerima array " +
-        "objek atau JSONL (satu objek per baris).");
+      throw new Error("JSONL file is not valid on row " + badLine +
+        ": that row is not a JSON object. The generic adapter accepts an array " +
+        "of objects or JSONL (one object per row).");
     }
     if (!objs.length) {
-      throw new Error("File JSONL kosong (tidak ada objek).");
+      throw new Error("JSONL file is empty (no objects).");
     }
-    formatNote = "Format terdeteksi: JSONL (" + objs.length + " objek).";
+    formatNote = "Detected format: JSONL (" + objs.length + " objects).";
   }
   var keySet = [];
   var seen = {};
@@ -3412,9 +3412,9 @@ function adaptSqlite(input) {
     db = new SQL.Database(new Uint8Array(input));
     createdHere = true;
   } else {
-    throw new Error("Input SQLite generic harus objek Database sql.js " +
-      "(punya method exec) atau Uint8Array/ArrayBuffer bila global SQL " +
-      "tersedia; yang diterima: " +
+    throw new Error("Generic SQLite input must be a sql.js Database object " +
+      "(has an exec method) or Uint8Array/ArrayBuffer when global SQL " +
+      "is available; accepted: " +
       Object.prototype.toString.call(input) + ".");
   }
   try {
@@ -3424,9 +3424,9 @@ function adaptSqlite(input) {
     var tableNames = tableRes.length ?
       tableRes[0].values.map(function (r) { return r[0]; }) : [];
     if (!tableNames.length) {
-      throw new Error("File SQLite generic tidak berisi tabel apa pun. " +
-        "Syarat minimum: satu tabel dengan kolom timestamp (" +
-        TIMESTAMP_NAMES + ") + satu kolom model / provider / token (" +
+      throw new Error("Generic SQLite file contains no tables at all. " +
+        "Minimum requirement: one table with a timestamp column (" +
+        TIMESTAMP_NAMES + ") + one model / provider / token column (" +
         SECOND_NAMES + ").");
     }
     var candidates = [];
@@ -3449,10 +3449,10 @@ function adaptSqlite(input) {
       candidates.push({ name: name, cols: cols, mapping: mapping, count: count });
     }
     if (!candidates.length) {
-      throw new Error("Tidak ada tabel yang cocok di file SQLite generic " +
-        "ini. Syarat minimum: satu kolom timestamp (" + TIMESTAMP_NAMES +
-        ") + satu kolom model / provider / token (" + SECOND_NAMES +
-        "). Tabel yang ketemu: " + inspected.join("; ") + ".");
+      throw new Error("No matching table in the generic SQLite file " +
+        "here. Minimum requirement: one timestamp column (" + TIMESTAMP_NAMES +
+        ") + one model / provider / token column (" + SECOND_NAMES +
+        "). Tables found: " + inspected.join("; ") + ".");
     }
     candidates.sort(function (a, b) { return b.count - a.count; });
     var chosen = candidates[0];
@@ -3474,23 +3474,23 @@ function adaptSqlite(input) {
     var rows = buildRows(records, ctx);
     var otherTables = candidates.length > 1 ?
       candidates.slice(1).map(function (c) {
-        return c.name + " (" + c.count + " baris)";
-      }).join(", ") : "tidak ada";
+        return c.name + " (" + c.count + " rows)";
+      }).join(", ") : "none";
     var extraNotes = [
-      "Tabel dipakai: \"" + chosen.name + "\" (" + chosen.count +
-      " baris, terbanyak di antara tabel yang cocok" +
+      "Table used: \"" + chosen.name + "\" (" + chosen.count +
+      " rows, the most among matching tables" +
       (candidates.length > 1 ? ": " + otherTables : "") + ")."
     ];
     var nonMatching = tableNames.filter(function (n) {
       return candidates.every(function (c) { return c.name !== n; });
     });
     if (nonMatching.length) {
-      extraNotes.push("Tabel yang tidak cocok (diabaikan): " +
+      extraNotes.push("Non-matching tables (ignored): " +
         nonMatching.join(", ") + ".");
     }
     var report = finishReport(chosen.mapping, ctx, rows, records.length,
-      "Format terdeteksi: SQLite (tabel \"" + chosen.name + "\", " +
-      records.length + " baris dibaca).", extraNotes);
+      "Detected format: SQLite (table \"" + chosen.name + "\", " +
+      records.length + " rows read).", extraNotes);
     return { rows: rows, report: report };
   } finally {
     if (createdHere && db) { try { db.close(); } catch (e) { /* abaikan */ } }
@@ -3512,13 +3512,13 @@ function adaptGeneric(input, importId) {
     return adaptJsonOrCsv(decodeText(input));
   }
   if (typeof input === "string") return adaptJsonOrCsv(input);
-  throw new Error("Input generic tidak dikenali: harus string CSV/JSON/JSONL, " +
-    "Uint8Array/ArrayBuffer, atau objek Database sql.js.");
+  throw new Error("Generic input is not recognized: must be a CSV/JSON/JSONL string, " +
+    "Uint8Array/ArrayBuffer, or a sql.js Database object.");
 }
 
 function adaptJsonOrCsv(text) {
   var t = text.replace(/^\uFEFF/, "").trim();
-  if (t === "") throw new Error("File generic kosong.");
+  if (t === "") throw new Error("Generic file is empty.");
   if (t.charAt(0) === "[" || t.charAt(0) === "{") return adaptJson(text);
   return adaptCsv(text);
 }
@@ -3590,10 +3590,10 @@ function adaptOllama(input, importId) {
        input instanceof Uint8Array)) {
     text = new TextDecoder("utf-8").decode(input);
   } else {
-    throw new Error("Ollama: input tidak dikenali, berikan string teks log server.log, Buffer, atau Uint8Array.");
+    throw new Error("Ollama: input is not recognized, pass a server.log text string, Buffer, or Uint8Array.");
   }
   if (text.trim() === "") {
-    throw new Error("Ollama: log kosong (tidak ada baris). Pastikan ini file server.log Ollama (macOS ~/.ollama/logs/server.log, Windows %LOCALAPPDATA%\\Ollama\\server.log, Linux journalctl -u ollama), bukan file kosong.");
+    throw new Error("Ollama: log is empty (no rows). Make sure this is the Ollama server.log file (macOS ~/.ollama/logs/server.log, Windows %LOCALAPPDATA%\\Ollama\\server.log, Linux journalctl -u ollama), not an empty file.");
   }
   var USAGE_PATHS = { "/api/generate": true, "/api/chat": true };
   // Baris GIN, format gin defaultLogFormatter:
@@ -3640,28 +3640,28 @@ function adaptOllama(input, importId) {
       skip("unreadable_timestamp");
       return;
     }
-    if (status < 200 || status >= 300) { skip("status bukan 2xx"); return; }
+    if (status < 200 || status >= 300) { skip("status is not 2xx"); return; }
     rows.push({ d: d, model: null, provider: null, prompt: 0, completion: 0 });
   });
   if (ginLines === 0) {
-    throw new Error("Ollama: tidak ada satu pun baris [GIN] di log ini. Pastikan ini file server.log Ollama, bukan log lain. Baris GIN ditulis middleware logger gin server HTTP Ollama untuk tiap request.");
+    throw new Error("Ollama: there is not a single [GIN] row in this log. Make sure this is the Ollama server.log file, not another log. GIN rows are written by the gin logger middleware of the Ollama HTTP server for each request.");
   }
-  notes.push("Timestamp baris GIN (YYYY/MM/DD - HH:MM:SS) adalah waktu lokal server tanpa offset; adapter membacanya sebagai waktu lokal, sama seperti ISO tanpa Z di parseTs. Bila log berasal dari server di zona waktu lain, jam, hari, dan streak mengikuti zona waktu server itu, bukan zona waktu pengguna.");
-  notes.push("Model null di semua row: baris GIN tidak membawa nama model, jadi Model DNA tidak bisa ditampilkan dari log ini.");
-  notes.push("Provider null di semua row: baris GIN tidak membawa provider.");
-  notes.push("Token unavailable: log tidak mencatat token per request, dan token tidak pernah dikarang dari durasi. Total token tampil tidak tersedia, bukan 0.");
-  notes.push("Biaya unavailable: log tidak mencatat biaya.");
+  notes.push("GIN row timestamps (YYYY/MM/DD - HH:MM:SS) are the server’s local time with no offset; the adapter reads them as local time, the same as ISO without Z in parseTs. If the log comes from a server in another time zone, the hour, day, and streak follow that server’s time zone, not the user’s.");
+  notes.push("Model null in all rows: GIN rows carry no model name, so Model DNA cannot be shown from this log.");
+  notes.push("Provider null in all rows: GIN rows carry no provider.");
+  notes.push("Token unavailable: the log records no tokens per request, and tokens are never invented from duration. Total tokens show as not available, not 0.");
+  notes.push("Cost unavailable: the log records no cost.");
   if (nonUsageCount > 0) {
     var breakdown = Object.keys(nonUsagePaths).sort().map(function (p) {
       return p + " " + nonUsagePaths[p];
     }).join(", ");
-    notes.push(nonUsageCount + " baris GIN ke path bukan pemakaian (" + breakdown + ") diabaikan dan tidak dihitung skipped, supaya angka bisa direkonsiliasi.");
+    notes.push(nonUsageCount + " GIN rows to non-usage paths (" + breakdown + ") are ignored and not counted as skipped, so the numbers can be reconciled.");
   }
   if (embedSeen > 0) {
-    notes.push("/api/embed tidak dihitung sebagai pemakaian: embedding bukan chat atau generate, jadi bukan pemakaian Wrapped.");
+    notes.push("/api/embed is not counted as usage: embedding is not chat or generate, so it is not Wrapped usage.");
   }
   if (timingIgnored > 0) {
-    notes.push(timingIgnored + " baris timing llama-server (slot print_timing) diabaikan: tanpa timestamp dan tanpa nama model, tidak bisa dikaitkan ke satu request.");
+    notes.push(timingIgnored + " llama-server timing rows (slot print_timing) are ignored: with no timestamp and no model name, they cannot be tied to a single request.");
   }
   var skipped = Object.keys(skippedMap).map(function (k) {
     return { reason: k, count: skippedMap[k] };
@@ -3823,7 +3823,7 @@ function adaptLMStudio(input, importId){
       var u8=v instanceof Uint8Array?v:new Uint8Array(v);
       if(typeof TextDecoder!=="undefined")return new TextDecoder("utf-8").decode(u8);
       if(typeof Buffer!=="undefined")return Buffer.from(u8).toString("utf8");
-      throw new Error("adaptLMStudio: tidak bisa decode byte tanpa TextDecoder/Buffer.");
+      throw new Error("adaptLMStudio: cannot decode bytes without TextDecoder/Buffer.");
     }
     return null;
   }
@@ -3840,11 +3840,11 @@ function adaptLMStudio(input, importId){
     try{obj=JSON.parse(text);}
     catch(e){
       if(fromMap){bump("bad-json");return;}
-      throw new Error("adaptLMStudio: JSON percakapan rusak, tidak bisa di-parse ("+e.message+").");
+      throw new Error("adaptLMStudio: conversation JSON is corrupt, cannot be parsed ("+e.message+").");
     }
     if(!obj||typeof obj!=="object"||Array.isArray(obj)){
       if(fromMap){bump("bad-json");return;}
-      throw new Error("adaptLMStudio: JSON percakapan harus berupa objek, bukan "+(Array.isArray(obj)?"array":typeof obj)+".");
+      throw new Error("adaptLMStudio: conversation JSON must be an object, not "+(Array.isArray(obj)?"array":typeof obj)+".");
     }
     conversations.push(obj);
   }
@@ -3867,7 +3867,7 @@ function adaptLMStudio(input, importId){
   }else if(input&&typeof input==="object"){
     conversations.push(input);
   }else{
-    throw new Error("adaptLMStudio: input tidak dikenali: berikan objek percakapan, string JSON, array percakapan, atau Map nama-file -> Uint8Array/string.");
+    throw new Error("adaptLMStudio: input is not recognized: pass a conversation object, JSON string, conversation array, or a filename -> Uint8Array/string Map.");
   }
 
   var rows=[];
@@ -4060,33 +4060,33 @@ function adaptLMStudio(input, importId){
      input Map yang urutan entrinya tidak dijamin. */
   rows.sort(function(a,b){return a.d.getTime()-b.d.getTime();});
 
-  notes.push("Sumber: "+convCount+" percakapan LM Studio ("+rows.length+" balasan asisten).");
-  if(userCount>0)notes.push(userCount+" pesan user bukan row dan tidak dihitung skipped (bagian yang diharapkan).");
-  if(otherCount>0)notes.push(otherCount+" pesan non-user/non-assistant bukan row dan tidak dihitung skipped.");
-  if(thinkingSteps>0)notes.push(thinkingSteps+" langkah thinking dilewati (bukan row, bukan skipped).");
+  notes.push("Source: "+convCount+" percakapan LM Studio ("+rows.length+" balasan asisten).");
+  if(userCount>0)notes.push(userCount+" user messages are not rows and are not counted as skipped (the expected part).");
+  if(otherCount>0)notes.push(otherCount+" non-user/non-assistant messages are not rows and are not counted as skipped.");
+  if(thinkingSteps>0)notes.push(thinkingSteps+" thinking steps are skipped (not rows, not skipped).");
   /* LABEL WAJIB 1 (timestamp): selalu, karena createdAt percakapan
      selalu dipakai sebagai timestamp semua row. */
-  notes.push("Timestamp adalah waktu pembuatan percakapan, bukan waktu tiap pesan: semua balasan dalam satu percakapan berbagi waktu yang sama, jadi pola harian/jam/streak adalah perkiraan kasar.");
+  notes.push("Timestamp is the conversation creation time, not each message’s time: all replies in one conversation share the same time, so daily/hour/streak patterns are rough estimates.");
   /* Model: sumber per balasan dinyatakan apa adanya. Label wajib 2
      (lastUsedModel) hanya bila fallback itu benar-benar terpakai. */
-  var modelNote="Model per balasan dari senderInfo.senderName ("+modelFromSender+" balasan)";
+  var modelNote="Model per reply from senderInfo.senderName ("+modelFromSender+" balasan)";
   if(modelFromGenInfo>0)modelNote+=", fallback genInfo.identifier ("+modelFromGenInfo+" balasan)";
   if(modelFromLastUsed>0)modelNote+=", fallback lastUsedModel.identifier ("+modelFromLastUsed+" balasan)";
-  if(modelNull>0)modelNote+=", tanpa model ("+modelNull+" balasan, model null)";
+  if(modelNull>0)modelNote+=", with no model ("+modelNull+" balasan, model null)";
   modelNote+=".";
   notes.push(modelNote);
-  if(modelFromLastUsed>0)notes.push("Model adalah model terakhir yang dipakai percakapan ini, bukan model tiap balasan.");
+  if(modelFromLastUsed>0)notes.push("Model is the last model used by this conversation, not each reply’s model.");
   /* LABEL WAJIB (pemetaan token, DIAGNOSIS.md §3b): kalimat ini harus
      ada verbatim, menyatakan pemisahan completion aktual vs prompt
      estimasi. */
-  notes.push("Completion aktual dari tokensCount per blok jawaban (LM Studio); prompt estimasi 1 token ~ 4 karakter dari teks pesan user sebelumnya; total adalah estimasi.");
-  notes.push("Estimasi prompt hanya dari pesan user tersebut, bukan konteks penuh (riwayat, system prompt, template tidak dihitung), jadi prompt sebenarnya lebih besar.");
-  if(estimatedBlocksTotal>0)notes.push(estimatedBlocksTotal+" blok jawaban tanpa tokensCount valid diestimasi dari teksnya (1 token ~ 4 karakter).");
-  if(promptZeroRows>0)notes.push(promptZeroRows+" balasan tanpa pesan user sebelumnya: prompt 0 untuk row itu.");
-  notes.push("tokenCount level percakapan diabaikan (artinya tidak terverifikasi, tidak bisa diatribusikan per balasan).");
-  notes.push("Biaya tidak tercatat: cost null, accuracy unavailable, bukan 0 dan bukan gratis.");
-  notes.push("Provider tidak tercatat di file percakapan LM Studio, provider null di semua row.");
-  notes.push("Panjang teks dipakai hanya untuk estimasi token (1 token ~ 4 karakter); isi teks percakapan tidak masuk schema.");
+  notes.push("Actual completion from tokensCount per answer block (LM Studio); estimated prompt is 1 token ~ 4 characters from the previous user message text; the total is an estimate.");
+  notes.push("Prompt estimate is only from that user message, not the full context (history, system prompt, template are not counted), so the real prompt is larger.");
+  if(estimatedBlocksTotal>0)notes.push(estimatedBlocksTotal+" answer blocks without a valid tokensCount are estimated from their text (1 token ~ 4 characters).");
+  if(promptZeroRows>0)notes.push(promptZeroRows+" replies without a previous user message: prompt 0 for that row.");
+  notes.push("Conversation-level tokenCount is ignored (its meaning is unverified, it cannot be attributed per reply).");
+  notes.push("Cost is not recorded: cost null, accuracy unavailable, not 0 and not free.");
+  notes.push("Provider is not recorded in LM Studio conversation files, provider null in all rows.");
+  notes.push("Text length is used only for token estimation (1 token ~ 4 characters); conversation text contents do not enter the schema.");
 
   var skippedList=Object.keys(skipped).map(function(k){return {reason:k,count:skipped[k]};});
   return {rows:rows,report:{platform:"lmstudio",records:rows.length,skipped:skippedList,notes:notes,

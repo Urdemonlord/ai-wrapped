@@ -43,36 +43,36 @@ function parseArgs(argv) {
 }
 function help() {
   console.log([
-    "ai-wrapped " + VERSION + " - AI Wrapped di terminal (local-first)",
+    "ai-wrapped " + VERSION + " - AI Wrapped in the terminal (local-first)",
     "",
-    "Penggunaan:",
-    "  ai-wrapped import <file> [--out <file.json>] [--png <dir>] [--html <file.html>] [--style <gaya>] [--handle <nama>]",
-    "  ai-wrapped import <dir>                      impor semua file yang dikenali di dalam direktori",
+    "Usage:",
+    "  ai-wrapped import <file> [--out <file.json>] [--png <dir>] [--html <file.html>] [--style <style>] [--handle <name>]",
+    "  ai-wrapped import <dir>                      import every recognised file inside the directory",
     "  ai-wrapped import --auto [--home <dir>] [--downloads <dir>] [--out ...] [--png <dir>] [--html ...]",
-    "  ai-wrapped list-sources [--json]             13 adapter + status + path standar tiap sumber",
+    "  ai-wrapped list-sources [--json]             13 adapters + status + standard path per source",
     "  ai-wrapped skill [--agent <claude-code|codex|opencode>] [--project] [--dest <dir>] [--force]",
     "  ai-wrapped --help | --version",
     "",
-    "import: membaca satu file ekspor (isi file yang dideteksi, bukan nama),",
-    "  menghitung statistik + personality, mencetak JSON ke stdout.",
-    "  --out menulis JSON ke file. --png merender 8 kartu + 8 story + 2 personality",
-    "  lewat jalur ekspor halaman (butuh playwright-core + Chromium).",
-    "  --html menulis ringkasan HTML mandiri. --style membatasi PNG ke satu gaya.",
-    "  --handle nama yang tampil di kartu (default @you).",
-    "import --auto: memindai path standar tiap sumber di home, menggabungkan",
-    "  semua yang ditemukan (level rows; akurasi konservatif, biaya hanya",
-    "  dijumlah bila mata uangnya sama). --home menimpa home untuk pengujian.",
-    "list-sources: status tiap adapter dan apakah path standarnya ditemukan",
-    "  di mesin ini. macOS/Windows hanya dari docs (belum teruji di OS itu).",
-    "skill: memasang skill ai-wrapped ke lokasi agent standar.",
-    "  Isi yang sudah identik dilewati; skill ai-wrapped lain dengan isi",
-    "  berbeda tidak ditimpa (kode keluar 1); pakai --force untuk menimpa,",
-    "  atau hapus/pindahkan dulu.",
+    "import: read one export file (contents are detected, not the name),",
+    "  compute statistics + personality, print JSON to stdout.",
+    "  --out writes JSON to a file. --png renders 8 cards + 8 stories + 2 personality",
+    "  through the page export path (needs playwright-core + Chromium).",
+    "  --html writes a standalone HTML summary. --style limits PNGs to one style.",
+    "  --handle name shown on cards (default @you).",
+    "import --auto: scan each source's standard paths in home, merging",
+    "  everything found (row level; conservative accuracy, cost only",
+    "  summed when currencies match). --home overrides home for testing.",
+    "list-sources: status of each adapter and whether its standard path was found",
+    "  on this machine. macOS/Windows from docs only (untested on those OSes).",
+    "skill: install the ai-wrapped skill to the standard agent locations.",
+    "  Identical content is skipped; a different ai-wrapped skill with",
+    "  different content is not overwritten (exit code 1); use --force to overwrite,",
+    "  or delete/move it first.",
     "",
-    "Zona waktu: statistik jam/hari/streak memakai zona waktu lokal proses.",
-    "  Samakan dengan web: TZ=Asia/Jakarta ai-wrapped import ...",
-    "Nama paket npm: @meowlabs-id/ai-wrapped (nama ai-wrapped sudah dipakai orang lain).",
-    "  Instalasi: npm i -g @meowlabs-id/ai-wrapped",
+    "Timezone: hour/day/streak statistics use the process's local timezone.",
+    "  Match the web: TZ=Asia/Jakarta ai-wrapped import ...",
+    "npm package name: @meowlabs-id/ai-wrapped (the name ai-wrapped is already taken by someone else).",
+    "  Install: npm i -g @meowlabs-id/ai-wrapped",
   ].join("\n"));
 }
 
@@ -149,8 +149,8 @@ async function importMany(files) {
   }
   if (!results.length) {
     const msg = errors.length
-      ? "Tidak ada file yang berhasil diimpor:\n" + errors.map(function (e) { return "  " + e.file + ": " + e.error; }).join("\n")
-      : "Tidak ada file yang bisa diimpor.";
+      ? "No files imported successfully:\n" + errors.map(function (e) { return "  " + e.file + ": " + e.error; }).join("\n")
+      : "No files could be imported.";
     throw new Error(msg);
   }
   const merged = core.mergeSources(results);
@@ -170,7 +170,7 @@ async function cmdImport(args) {
   let notFound = null, candidates = null;
 
   if (flags.auto) {
-    if (target) fail("import --auto tidak memakai argumen file.");
+    if (target) fail("import --auto takes no file argument.");
     const res = disc.scan({ home: flags.home || null, downloads: flags.downloads || null });
     notFound = res.notFound.map(function (n) { return { source: n.source, label: n.label, checked: n.checked }; });
     candidates = res.candidates;
@@ -179,23 +179,23 @@ async function cmdImport(args) {
       if (f.journalText) files.push({ file: f.file, buf: Buffer.from(f.journalText, "utf8"), via: f.via });
       else files.push({ file: f.file, via: f.via });
     }
-    for (const c of res.candidates) files.push({ file: c.file, via: "kandidat ~/Downloads (" + c.match + ")" });
+    for (const c of res.candidates) files.push({ file: c.file, via: "candidate ~/Downloads (" + c.match + ")" });
     if (!files.length) {
-      fail("Tidak ada sumber yang ditemukan di path standar.\n"
-        + "Yang diperiksa:\n"
-        + notFound.map(function (n) { return "  " + n.label + ": " + (n.checked[0] || "(tidak ada path)") + (n.checked.length > 1 ? " (+" + (n.checked.length - 1) + " lagi)" : ""); }).join("\n")
-        + "\nLihat path lengkap: ai-wrapped list-sources");
+      fail("No sources found in standard paths.\n"
+        + "Checked:\n"
+        + notFound.map(function (n) { return "  " + n.label + ": " + (n.checked[0] || "(no path)") + (n.checked.length > 1 ? " (+" + (n.checked.length - 1) + " more)" : ""); }).join("\n")
+        + "\nSee full paths: ai-wrapped list-sources");
     }
     bundle = await importMany(files);
     bundle.notFound = notFound;
     bundle.candidates = candidates;
   } else {
-    if (!target) fail("import butuh satu argumen file/direktori, atau --auto. Lihat --help.");
+    if (!target) fail("import needs one file/directory argument, or --auto. See --help.");
     let st;
-    try { st = fs.statSync(target); } catch (e) { fail("File tidak ditemukan: " + target); }
+    try { st = fs.statSync(target); } catch (e) { fail("File not found: " + target); }
     if (st.isDirectory()) {
       const files = collectDirFiles(target);
-      if (!files.length) fail("Direktori tidak berisi file yang dikenali: " + target);
+      if (!files.length) fail("Directory contains no recognised files: " + target);
       bundle = await importMany(files.map(function (f) { return { file: f }; }));
     } else {
       bundle = await importOneFile(target);
@@ -217,7 +217,7 @@ async function cmdImport(args) {
   if (flags.png) {
     const styles = flags.style ? [String(flags.style)] : null;
     if (styles && render.CARD_STYLES.indexOf(styles[0]) < 0)
-      fail("Gaya tidak dikenal: " + styles[0] + ". Pilihan: " + render.CARD_STYLES.join(", "));
+      fail("Unknown style: " + styles[0] + ". Choices: " + render.CARD_STYLES.join(", "));
     try {
       const png = await render.renderPngs({
         stats: bundle.stats,
@@ -231,7 +231,7 @@ async function cmdImport(args) {
     } catch (e) {
       envelope.png = null;
       envelope.errors = (envelope.errors || []).concat([{ file: "--png", error: String(e.message || e) }]);
-      console.error("ai-wrapped: PNG gagal: " + (e.message || e));
+      console.error("ai-wrapped: PNG failed: " + (e.message || e));
     }
   }
   if (flags.html) {
@@ -242,10 +242,10 @@ async function cmdImport(args) {
   if (flags.out) {
     fs.writeFileSync(String(flags.out), json + "\n");
     const s = envelope.stats || {};
-    const tokStr = s.tokensAccuracy === "unavailable" ? "token tidak tersedia" : (s.tokens == null ? "?" : s.tokens) + " token (" + (s.tokensAccuracy || "?") + ")";
-    console.log("Ditulis ke " + flags.out + ": " + (s.total == null ? "?" : s.total) + " request, "
+    const tokStr = s.tokensAccuracy === "unavailable" ? "tokens not available" : (s.tokens == null ? "?" : s.tokens) + " token (" + (s.tokensAccuracy || "?") + ")";
+    console.log("Written to " + flags.out + ": " + (s.total == null ? "?" : s.total) + " request, "
       + tokStr + ", "
-      + (envelope.personality && envelope.personality.primary ? envelope.personality.primary.name : "tanpa personality") + ".");
+      + (envelope.personality && envelope.personality.primary ? envelope.personality.primary.name : "no personality") + ".");
   } else {
     console.log(json);
   }
@@ -276,20 +276,20 @@ function cmdListSources(args) {
   for (const r of rows) {
     console.log(r.label + " (" + r.id + ") - " + r.status);
     for (const p of r.standardPaths) console.log("  path: " + p);
-    if (r.found.length) for (const f of r.found) console.log("  ditemukan: " + f);
-    else console.log("  ditemukan: tidak ada");
+    if (r.found.length) for (const f of r.found) console.log("  found: " + f);
+    else console.log("  found: none");
     console.log("  " + r.note);
   }
   if (res.candidates.length) {
     console.log("");
-    console.log("Kandidat ~/Downloads (bukan path standar, belum tentu cocok isinya):");
+    console.log("Candidates in ~/Downloads (not standard paths, contents not guaranteed to match):");
     for (const c of res.candidates) console.log("  " + c.source + ": " + c.file + " (" + c.match + ")");
   }
 }
 
 function cmdSkill(args) {
   const sub = args._[0];
-  if (sub && sub !== "install") fail("Perintah skill tidak dikenal: " + sub + ". Pakai: ai-wrapped skill [--agent ...] [--project]");
+  if (sub && sub !== "install") fail("Unknown skill command: " + sub + ". Usage: ai-wrapped skill [--agent ...] [--project]");
   // --dest: HANYA pasang ke direktori yang diminta (untuk pengujian).
   // Aturan konflik yang sama: isi berbeda tidak ditimpa tanpa --force.
   if (args.flags.dest) {
@@ -304,7 +304,7 @@ function cmdSkill(args) {
       return;
     }
     if (fs.existsSync(dest) && !args.flags.force) {
-      console.error("ai-wrapped: skill lain bernama ai-wrapped sudah ada di " + dest + " dengan isi berbeda; tidak ditimpa. Hapus/pindahkan dulu, atau pakai --force.");
+      console.error("ai-wrapped: a different skill named ai-wrapped already exists at " + dest + " with different content; not overwritten. Delete/move it first, or use --force.");
       process.exit(1);
     }
     fs.mkdirSync(destDir, { recursive: true });
@@ -330,9 +330,9 @@ function cmdSkill(args) {
     console.log("  " + r.agent + " [" + r.scope + "] " + r.file + " - " + r.status + (r.error ? " (" + r.error + ")" : ""));
   }
   if (res.conflicts && res.conflicts.length) {
-    console.error("ai-wrapped: skill lain bernama ai-wrapped sudah ada dengan isi berbeda di:");
+    console.error("ai-wrapped: a different skill named ai-wrapped already exists with different content at:");
     for (const c of res.conflicts) console.error("  " + c);
-    console.error("Tidak ditimpa. Hapus/pindahkan dulu, atau pakai --force untuk menimpa.");
+    console.error("Not overwritten. Delete/move it first, or use --force to overwrite.");
     process.exit(1);
   }
 }
@@ -346,7 +346,7 @@ async function main() {
   if (cmd === "import") { args._ = args._.slice(1); await cmdImport(args); return; }
   if (cmd === "list-sources") { await cmdListSources(args); return; }
   if (cmd === "skill") { args._ = args._.slice(1); cmdSkill(args); return; }
-  fail("Perintah tidak dikenal: " + cmd + ". Lihat --help.");
+  fail("Unknown command: " + cmd + ". See --help.");
 }
 
 main().catch(function (e) {

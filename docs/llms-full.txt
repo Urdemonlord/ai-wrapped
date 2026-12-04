@@ -185,7 +185,7 @@ Commands (implemented, `cli/bin/ai-wrapped.js`, proven by runs 4 Dec 2026, evide
 - `ai-wrapped import --auto [--home <dir>] [--downloads <dir>] [--out/--png/--html]`: discover local sources in their standard paths, import everything found, merge at dataset level. Sources that are not found are skipped honestly. Export files without a standard path (ChatGPT, Claude, Gemini, OpenRouter, LiteLLM) are only reported as candidates when a known filename is found in a common location such as `~/Downloads`. Example (real, test machine): Codex 3 requests, 69,760 tokens (actual), THE NIGHT OWL; one rollout failed honestly (token-count-no-info), 6 sources not found, 0 candidates. Statistics use process local time; run with `TZ=Asia/Jakarta` to match the site.
 - `ai-wrapped list-sources [--json]`: show which sources were found on this machine.
 - `ai-wrapped skill [--agent <claude-code|codex|opencode>] [--project] [--dest <dir>] [--json]`: install the skill pack. Without flags it installs to all three agents at once. Status per target: `created` / `updated` (only with `--force`) / `unchanged` / `conflict` / `error`.
-- `ai-wrapped --help`, `ai-wrapped --version` (`ai-wrapped 0.7.0`).
+- `ai-wrapped --help`, `ai-wrapped --version` (`ai-wrapped 0.7.1`).
 
 Skill install locations: what the command actually targets (code `lib/skill.js` plus a `skill --dest` test, 4 Dec 2026), against what each agent's official docs say:
 

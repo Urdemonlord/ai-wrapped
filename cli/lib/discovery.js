@@ -53,20 +53,20 @@ const SOURCES = [
   {
     id: "9router", label: "9Router", kind: "file",
     rel: { linux: [".9router/db/data.sqlite"], darwin: [".9router/db/data.sqlite"], win32: [".9router/db/data.sqlite"] },
-    note: "Database gateway 9Router. Path sama di semua OS (home user).",
+    note: "9Router gateway database. Same path on every OS (user home).",
   },
   {
     id: "codex", label: "Codex", kind: "dir",
     rel: { linux: [".codex/sessions", ".codex/archived_sessions"], darwin: [".codex/sessions", ".codex/archived_sessions"], win32: [".codex/sessions", ".codex/archived_sessions"] },
     match: /^rollout-.*\.jsonl$/,
     env: "CODEX_HOME",
-    note: "Rollout JSONL. $CODEX_HOME mengganti ~/.codex bila diset.",
+    note: "Rollout JSONL. $CODEX_HOME replaces ~/.codex when set.",
   },
   {
     id: "claudecode", label: "Claude Code", kind: "dir",
     rel: { linux: [".claude/projects"], darwin: [".claude/projects"], win32: [".claude/projects"] },
     match: /\.jsonl$/,
-    note: "Transkrip JSONL per sesi. Folder subagents/ dikecualikan.",
+    note: "JSONL transcripts, one per session. The subagents/ folder is excluded.",
   },
   {
     id: "opencode", label: "OpenCode", kind: "file",
@@ -77,7 +77,7 @@ const SOURCES = [
     },
     env: "OPENCODE_DB",
     xdg: "XDG_DATA_HOME",
-    note: "$XDG_DATA_HOME/opencode/opencode.db bila XDG diset; OPENCODE_DB menimpa nama/path file.",
+    note: "$XDG_DATA_HOME/opencode/opencode.db when XDG is set; OPENCODE_DB overrides the file name/path.",
   },
   {
     id: "cursor", label: "Cursor", kind: "file",
@@ -92,7 +92,7 @@ const SOURCES = [
       win32: ["AppData/Roaming/Cursor/User/workspaceStorage"],
     },
     env: "CURSOR_DATA_PATH",
-    note: "Kanonik sejak Cursor 3.0: User/globalStorage/state.vscdb. workspaceStorage/*/state.vscdb hanya legacy pra-3.0.",
+    note: "Canonical since Cursor 3.0: User/globalStorage/state.vscdb. workspaceStorage/*/state.vscdb is legacy pre-3.0 only.",
   },
   {
     id: "ollama", label: "Ollama", kind: "file",
@@ -103,7 +103,7 @@ const SOURCES = [
     },
     rotated: true,
     journal: true,
-    note: "server.log hanya file di aplikasi macOS (dan Windows). Linux systemd: tidak ada file, pakai journalctl -u ollama.",
+    note: "server.log only exists as a file in the macOS app (and Windows). Linux systemd: no file, use journalctl -u ollama.",
   },
   {
     id: "lmstudio", label: "LM Studio", kind: "dir",
@@ -114,30 +114,30 @@ const SOURCES = [
     },
     match: /\.conversation\.json$/,
     pointer: ".lmstudio-home-pointer",
-    note: "Docs resmi LM Studio. Build lama memakai ~/.cache/lm-studio/conversations/. File pointer home dihormati bila ada.",
+    note: "Official LM Studio docs. Old builds use ~/.cache/lm-studio/conversations/. A home pointer file is honoured when present.",
   },
-  { id: "chatgpt", label: "ChatGPT", kind: "candidate", note: "Tidak ada path standar; hanya kandidat ~/Downloads." },
-  { id: "claude", label: "Claude", kind: "candidate", note: "Tidak ada path standar; hanya kandidat ~/Downloads." },
-  { id: "gemini", label: "Gemini", kind: "candidate", note: "Tidak ada path standar; hanya kandidat ~/Downloads." },
-  { id: "openrouter", label: "OpenRouter", kind: "candidate", note: "Tidak ada path standar; hanya kandidat ~/Downloads." },
-  { id: "litellm", label: "LiteLLM", kind: "candidate", note: "Tidak ada path standar; hanya kandidat ~/Downloads." },
-  { id: "generic", label: "File generik", kind: "none", note: "Tidak ada path standar; tidak ditebak." },
+  { id: "chatgpt", label: "ChatGPT", kind: "candidate", note: "No standard path; only ~/Downloads candidates." },
+  { id: "claude", label: "Claude", kind: "candidate", note: "No standard path; only ~/Downloads candidates." },
+  { id: "gemini", label: "Gemini", kind: "candidate", note: "No standard path; only ~/Downloads candidates." },
+  { id: "openrouter", label: "OpenRouter", kind: "candidate", note: "No standard path; only ~/Downloads candidates." },
+  { id: "litellm", label: "LiteLLM", kind: "candidate", note: "No standard path; only ~/Downloads candidates." },
+  { id: "generic", label: "Generic file", kind: "none", note: "No standard path; never guessed." },
 ];
 
 /* Pola nama file ekspor yang dikenal di ~/Downloads. Ini KANDIDAT,
    bukan kepastian: nama cocok belum berarti isi cocok (deteksi tetap
    dari isi file saat impor). */
 const DOWNLOAD_PATTERNS = [
-  { platform: "chatgpt", re: /chatgpt/i, ext: [".zip"], desc: "nama mengandung chatgpt + .zip" },
+  { platform: "chatgpt", re: /chatgpt/i, ext: [".zip"], desc: "name contains chatgpt + .zip" },
   { platform: "chatgpt", re: /^conversations(-\d+)?\.json$/i, ext: [], desc: "conversations.json" },
-  { platform: "claude", re: /claude/i, ext: [".zip"], desc: "nama mengandung claude + .zip" },
+  { platform: "claude", re: /claude/i, ext: [".zip"], desc: "name contains claude + .zip" },
   { platform: "claude", re: /^usage\.json$/i, ext: [], desc: "usage.json" },
-  { platform: "gemini", re: /takeout/i, ext: [".zip"], desc: "nama mengandung takeout + .zip" },
+  { platform: "gemini", re: /takeout/i, ext: [".zip"], desc: "name contains takeout + .zip" },
   { platform: "gemini", re: /^MyActivity\.json$/i, ext: [], desc: "MyActivity.json" },
-  { platform: "gemini", re: /gemini/i, ext: [".zip"], desc: "nama mengandung gemini + .zip" },
-  { platform: "openrouter", re: /openrouter/i, ext: [".csv", ".json"], desc: "nama mengandung openrouter + .csv/.json" },
-  { platform: "litellm", re: /litellm/i, ext: [".csv", ".json"], desc: "nama mengandung litellm + .csv/.json" },
-  { platform: "litellm", re: /spend/i, ext: [".csv", ".json"], desc: "nama mengandung spend + .csv/.json" },
+  { platform: "gemini", re: /gemini/i, ext: [".zip"], desc: "name contains gemini + .zip" },
+  { platform: "openrouter", re: /openrouter/i, ext: [".csv", ".json"], desc: "name contains openrouter + .csv/.json" },
+  { platform: "litellm", re: /litellm/i, ext: [".csv", ".json"], desc: "name contains litellm + .csv/.json" },
+  { platform: "litellm", re: /spend/i, ext: [".csv", ".json"], desc: "name contains spend + .csv/.json" },
 ];
 
 function platformPaths(src, platform) {
@@ -153,9 +153,9 @@ function findOllamaJournal() {
     const out = execFileSync("journalctl", ["-u", "ollama", "--no-pager", "-o", "cat"],
       { encoding: "utf8", timeout: 15000, maxBuffer: 64 * 1024 * 1024 });
     if (out && out.indexOf("[GIN]") >= 0) return { ok: true, text: out };
-    return { ok: false, reason: "journalctl -u ollama tidak berisi baris [GIN]" };
+    return { ok: false, reason: "journalctl -u ollama contains no [GIN] lines" };
   } catch (e) {
-    return { ok: false, reason: "journalctl tidak tersedia / unit ollama tidak ada (" + (e.status || e.code || "gagal") + ")" };
+    return { ok: false, reason: "journalctl unavailable / no ollama unit (" + (e.status || e.code || "failed") + ")" };
   }
 }
 
@@ -194,7 +194,7 @@ function scan(opts) {
         for (const cand of platformPaths(src, platform)) {
           const p = joinHome(home, cand.rel);
           checked.push(p);
-          if (isFile(p)) { hits.push({ file: p, via: "path standar " + platform }); break; }
+          if (isFile(p)) { hits.push({ file: p, via: "standard path " + platform }); break; }
         }
       }
       // Fallback legacy Cursor: workspaceStorage/*/state.vscdb.
@@ -202,7 +202,7 @@ function scan(opts) {
         const bases = src.legacyGlob[platform] || [];
         for (const b of bases) {
           const dir = joinHome(home, b);
-          checked.push(dir + "/*/state.vscdb (legacy pra-3.0)");
+          checked.push(dir + "/*/state.vscdb (legacy pre-3.0)");
           if (isDir(dir)) {
             const subs = fs.readdirSync(dir).sort();
             for (const s of subs) {
@@ -219,7 +219,7 @@ function scan(opts) {
         const dir = path.dirname(base);
         if (isDir(dir)) {
           const rot = fs.readdirSync(dir).filter(function (n) { return /^server-\d+\.log$/.test(n); }).sort();
-          for (const n of rot) hits.push({ file: path.join(dir, n), via: "file rotasi server.log" });
+          for (const n of rot) hits.push({ file: path.join(dir, n), via: "rotated server.log file" });
         }
       }
     } else if (src.kind === "dir") {
@@ -227,7 +227,7 @@ function scan(opts) {
       let extraDirs = [];
       if (src.pointer) {
         const pf = joinHome(home, src.pointer);
-        checked.push(pf + " (pointer home LM Studio)");
+        checked.push(pf + " (LM Studio home pointer)");
         try {
           const target = fs.readFileSync(pf, "utf8").trim();
           if (target && isDir(path.join(target, "conversations")))
@@ -236,10 +236,10 @@ function scan(opts) {
       }
       const dirs = platformPaths(src, platform).map(function (c) { return joinHome(home, c.rel); }).concat(extraDirs);
       for (const d of dirs) {
-        checked.push(d + "/ (rekursif " + (src.match || "") + ")");
+        checked.push(d + "/ (recursive " + (src.match || "") + ")");
         if (isDir(d)) {
           const files = walkDir(d, function (name) { return src.match.test(name); });
-          for (const f of files) hits.push({ file: f, via: "path standar " + platform });
+          for (const f of files) hits.push({ file: f, via: "standard path " + platform });
         }
       }
     }
@@ -254,7 +254,7 @@ function scan(opts) {
   const ollamaSrc = SOURCES.find(function (s) { return s.id === "ollama"; });
   if (platform === "linux" && !found.some(function (f) { return f.source === "ollama"; })) {
     journal = findOllamaJournal();
-    if (journal.ok) found.push({ source: "ollama", label: "Ollama", file: "journalctl -u ollama", via: "journal systemd", journalText: journal.text });
+    if (journal.ok) found.push({ source: "ollama", label: "Ollama", file: "journalctl -u ollama", via: "systemd journal", journalText: journal.text });
   }
 
   // Kandidat ~/Downloads (bukan path standar; dilabeli kandidat).
@@ -289,10 +289,10 @@ function describeSources(platform) {
     if (src.xdg) paths.push({ os: "all", path: "env " + src.xdg + "/opencode/opencode.db" });
     if (src.legacyGlob) {
       for (const osName of ["linux", "darwin", "win32"]) {
-        for (const r of (src.legacyGlob[osName] || [])) paths.push({ os: osName, path: "~/" + r + "/*/state.vscdb (legacy pra-3.0)" });
+        for (const r of (src.legacyGlob[osName] || [])) paths.push({ os: osName, path: "~/" + r + "/*/state.vscdb (legacy pre-3.0)" });
       }
     }
-    if (src.journal) paths.push({ os: "linux", path: "journalctl -u ollama (systemd, bukan file)" });
+    if (src.journal) paths.push({ os: "linux", path: "journalctl -u ollama (systemd, not a file)" });
     if (src.pointer) paths.push({ os: "all", path: "~/.lmstudio-home-pointer -> <home>/conversations" });
     return {
       id: src.id, label: src.label, status: "live",

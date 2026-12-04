@@ -30,15 +30,15 @@ function accuracyNotes(envelope) {
   const notes = [];
   const s = envelope.stats || {};
   if (s.tokensAccuracy === "estimated")
-    notes.push("Total token adalah estimasi (dihitung dari teks), bukan hitungan tercatat.");
+    notes.push("Total tokens are estimated (computed from text), not recorded counts.");
   if (s.tokensAccuracy === "unavailable")
-    notes.push("Jumlah token tidak tersedia dari sumber ini.");
+    notes.push("Token counts are not available from this source.");
   if (s.costAccuracy === "unavailable")
-    notes.push("Biaya tidak tersedia dari sumber ini.");
+    notes.push("Cost is not available from this source.");
   if (s.costAccuracy === "estimated")
-    notes.push("Biaya adalah estimasi, bukan angka tercatat.");
+    notes.push("Cost is estimated, not a recorded number.");
   if (typeof s.costTotal === "number" && !s.costCurrency)
-    notes.push("Biaya tercatat tanpa satuan mata uang; tampil tanpa simbol mata uang.");
+    notes.push("Cost is recorded with no currency unit; shown with no currency symbol.");
   return notes;
 }
 

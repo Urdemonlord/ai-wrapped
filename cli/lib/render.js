@@ -56,10 +56,10 @@ function loadPlaywrightCore() {
     try { return require(process.env.AI_WRAPPED_PLAYWRIGHT_CORE); } catch (e2) { /* jatuh ke error */ }
   }
   const err = new Error(
-    "playwright-core tidak terinstal. PNG butuh browser.\n" +
-    "  Pasang: npm i -g @meowlabs-id/ai-wrapped  (dengan network, optionalDependency ikut terpasang)\n" +
-    "  atau:  npm i playwright-core\n" +
-    "  Stats JSON + HTML preview tetap tersedia tanpa browser.");
+    "playwright-core is not installed. PNGs need a browser.\n" +
+    "  Install: npm i -g @meowlabs-id/ai-wrapped  (with network, the optionalDependency comes along)\n" +
+    "  or:  npm i playwright-core\n" +
+    "  Stats JSON + HTML preview are still available without a browser.");
   err.code = "NO_PLAYWRIGHT";
   throw err;
 }
@@ -102,10 +102,10 @@ async function renderPngs(opts) {
   const chromium = findChromium();
   if (!chromium.path) {
     const err = new Error(
-      "Chromium tidak ditemukan. PNG butuh satu Chromium.\n" +
-      "  Dicari: " + (chromium.tried.map(function (t) { return t.path; }).join(", ") || "(tidak ada kandidat)") + "\n" +
-      "  Pasang salah satu: npx playwright install chromium  |  Chromium sistem  |  env AI_WRAPPED_CHROMIUM=/path/ke/chrome\n" +
-      "  Stats JSON + HTML preview tetap tersedia tanpa browser.");
+      "Chromium not found. PNGs need one Chromium.\n" +
+      "  Looked for: " + (chromium.tried.map(function (t) { return t.path; }).join(", ") || "(no candidates)") + "\n" +
+      "  Install one of: npx playwright install chromium  |  system Chromium  |  env AI_WRAPPED_CHROMIUM=/path/to/chrome\n" +
+      "  Stats JSON + HTML preview are still available without a browser.");
     err.code = "NO_CHROMIUM";
     throw err;
   }
@@ -140,7 +140,7 @@ async function renderPngs(opts) {
         try {
           await page.waitForFunction(function () { return typeof window.SQL !== "undefined" && window.SQL !== null; }, null, { timeout: 20000 });
         } catch (e) {
-          throw new Error("Mesin SQLite halaman belum siap (initSqlJs gagal); PNG dibatalkan.");
+          throw new Error("The page SQLite engine is not ready yet (initSqlJs failed); PNG cancelled.");
         }
       }
       const b64 = buf.toString("base64");
@@ -168,9 +168,9 @@ async function renderPngs(opts) {
       return { total: s.total, tokens: s.tokens, source: s.source };
     });
     if (back.total !== stats.total || back.tokens !== stats.tokens) {
-      throw new Error("Angka halaman (" + back.total + "/" + back.tokens + ") tidak sama dengan stats CLI (" + stats.total + "/" + stats.tokens + "); PNG dibatalkan.");
+      throw new Error("Page numbers (" + back.total + "/" + back.tokens + ") do not match CLI stats (" + stats.total + "/" + stats.tokens + "); PNG cancelled.");
     }
-    if (errors.length) throw new Error("Halaman error sebelum render PNG: " + errors.join(" | "));
+    if (errors.length) throw new Error("Page error before PNG render: " + errors.join(" | "));
 
     const saveDownload = async function (trigger, fallbackName) {
       const dlP = page.waitForEvent("download", { timeout: 60000 });
@@ -191,7 +191,7 @@ async function renderPngs(opts) {
     }
     await saveDownload(function () { return page.evaluate(function () { downloadPers(false); }); }, "ai-wrapped-" + stats.year + "-personality.png");
     await saveDownload(function () { return page.evaluate(function () { downloadPers(true); }); }, "ai-wrapped-" + stats.year + "-personality-story.png");
-    if (errors.length) throw new Error("Halaman error saat render PNG: " + errors.join(" | "));
+    if (errors.length) throw new Error("Page error during PNG render: " + errors.join(" | "));
     return { files: files, chromium: chromium.path, chromiumVia: chromium.via };
   } finally {
     if (browser) await browser.close().catch(function () {});
@@ -205,22 +205,22 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function fmtInt(n) {
-  return (typeof n === "number") ? n.toLocaleString("id-ID") : "tidak tersedia";
+  return (typeof n === "number") ? n.toLocaleString("id-ID") : "not available";
 }
 function tierLabel(t) {
-  if (t === "actual") return "aktual";
-  if (t === "estimated") return "estimasi";
-  return "tidak tersedia";
+  if (t === "actual") return "actual";
+  if (t === "estimated") return "estimated";
+  return "not available";
 }
 function writePreviewHtml(envelope, file) {
   const s = envelope.stats || {};
   const p = envelope.personality || {};
   const rows = (envelope.sources || []).map(function (src) {
-    return "<tr><td>" + esc(src.label || src.platform) + "</td><td>" + esc(src.file || "") + "</td><td>" + fmtInt(src.total) + "</td><td>" + fmtInt(src.tokens) + "</td><td>" + tierLabel(src.tokensAccuracy) + "</td><td>" + tierLabel(src.costAccuracy) + "</td><td>" + (typeof src.costTotal === "number" ? esc(String(src.costTotal)) + (src.costCurrency ? " " + esc(src.costCurrency) : " (satuan tidak diketahui)") : "tidak tersedia") + "</td></tr>";
+    return "<tr><td>" + esc(src.label || src.platform) + "</td><td>" + esc(src.file || "") + "</td><td>" + fmtInt(src.total) + "</td><td>" + fmtInt(src.tokens) + "</td><td>" + tierLabel(src.tokensAccuracy) + "</td><td>" + tierLabel(src.costAccuracy) + "</td><td>" + (typeof src.costTotal === "number" ? esc(String(src.costTotal)) + (src.costCurrency ? " " + esc(src.costCurrency) : " (unit unknown)") : "not available") + "</td></tr>";
   }).join("\n");
   const notes = ((s.importReport && s.importReport.notes) || []).map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("\n");
   const skipped = ((s.importReport && s.importReport.skipped) || []).map(function (x) { return "<li>" + esc(x.reason) + ": " + esc(String(x.count)) + "</li>"; }).join("\n");
-  const html = "<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n<meta charset=\"utf-8\">\n<title>AI Wrapped " + esc(String(s.year || "")) + " - ringkasan</title>\n<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}h1{font-size:24px}.muted{color:#666;font-size:13px}</style>\n</head>\n<body>\n<h1>AI Wrapped " + esc(String(s.year || "")) + "</h1>\n<p>" + esc(p.primary ? p.primary.name : "Tidak ada personality") + (p.primary ? " (" + esc(String(p.primary.score)) + ")" : "") + " | " + fmtInt(s.total) + " request | " + fmtInt(s.tokens) + " token (" + tierLabel(s.tokensAccuracy) + ") | streak " + fmtInt(s.streak) + " hari</p>\n<p class=\"muted\">Dibuat " + esc(envelope.generatedAt || "") + " oleh ai-wrapped CLI (local-first, tidak ada data yang diunggah). Token " + tierLabel(s.tokensAccuracy) + ", biaya " + tierLabel(s.costAccuracy) + ".</p>\n<h2>Sumber</h2>\n<table><tr><th>Sumber</th><th>File</th><th>Request</th><th>Token</th><th>Token</th><th>Biaya</th><th>Biaya</th></tr>\n" + rows + "\n</table>\n<h2>Catatan impor</h2>\n<ul>" + notes + "</ul>\n<h2>Baris dilewati</h2>\n<ul>" + (skipped || "<li>tidak ada</li>") + "</ul>\n<p class=\"muted\">Kartu PNG (8 gaya + story + personality) dibuat dengan perintah --png; file HTML ini hanya ringkasan.</p>\n</body>\n</html>\n";
+  const html = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>AI Wrapped " + esc(String(s.year || "")) + " - summary</title>\n<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}h1{font-size:24px}.muted{color:#666;font-size:13px}</style>\n</head>\n<body>\n<h1>AI Wrapped " + esc(String(s.year || "")) + "</h1>\n<p>" + esc(p.primary ? p.primary.name : "No personality") + (p.primary ? " (" + esc(String(p.primary.score)) + ")" : "") + " | " + fmtInt(s.total) + " request | " + fmtInt(s.tokens) + " token (" + tierLabel(s.tokensAccuracy) + ") | streak " + fmtInt(s.streak) + " days</p>\n<p class=\"muted\">Created " + esc(envelope.generatedAt || "") + " by the ai-wrapped CLI (local-first, no data uploaded). Tokens " + tierLabel(s.tokensAccuracy) + ", cost " + tierLabel(s.costAccuracy) + ".</p>\n<h2>Sources</h2>\n<table><tr><th>Source</th><th>File</th><th>Requests</th><th>Tokens</th><th>Tokens</th><th>Cost</th><th>Cost</th></tr>\n" + rows + "\n</table>\n<h2>Import notes</h2>\n<ul>" + notes + "</ul>\n<h2>Skipped rows</h2>\n<ul>" + (skipped || "<li>none</li>") + "</ul>\n<p class=\"muted\">PNG cards (8 styles + story + personality) are made with the --png flag; this HTML file is only a summary.</p>\n</body>\n</html>\n";
   fs.writeFileSync(file, html);
   return file;
 }

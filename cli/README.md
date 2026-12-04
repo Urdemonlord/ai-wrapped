@@ -8,7 +8,9 @@ byte-identical into this package), so the numbers match the site for the
 same file. Local-first: files are read on your machine, nothing is
 uploaded, no server, no API key for file import.
 
-Status: V0.7.0, published 4 Dec 2026 as `@meowlabs-id/ai-wrapped@0.7.0` (`npm i -g @meowlabs-id/ai-wrapped`). Everything below is proven by the V0.7 CLI check suite (88 checks, 0 fail, 4 Dec 2026), except the items explicitly labelled untested.
+Status: V0.7.1, published 5 Dec 2026 as `@meowlabs-id/ai-wrapped@0.7.1` (`npm i -g @meowlabs-id/ai-wrapped`). Full English site and CLI.
+
+Previous release: V0.7.0, published 4 Dec 2026 as `@meowlabs-id/ai-wrapped@0.7.0`. Everything below is proven by the V0.7 CLI check suite (88 checks, 0 fail, 4 Dec 2026), except the items explicitly labelled untested.
 
 > Package name: **`@meowlabs-id/ai-wrapped`** (renamed V0.10, 4 Dec 2026; was `@meowlabs/ai-wrapped`, decided V0.9, because the npm org `@meowlabs` belongs to MeowPass).
 > The name `ai-wrapped` is already taken
@@ -70,16 +72,16 @@ two platforms is rejected with a clear error. See
 ## Example outputs (real, from the check run)
 
 ```sh
-$ TZ=Asia/Jakarta ai-wrapped import chatgpt.zip --out hasil.json
-Ditulis ke hasil.json: 4 request, 106 token (estimated), THE SPECIALIST.
+$ TZ=Asia/Jakarta ai-wrapped import chatgpt.zip --out result.json
+Written to result.json: 4 request, 106 token (estimated), THE SPECIALIST.
 ```
 
-`hasil.json` (trimmed; the full object is in the file):
+`result.json` (trimmed; the full object is in the file):
 
 ```json
 {
   "tool": "ai-wrapped",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "command": "import",
   "generatedAt": "2026-12-04T00:00:00.000Z",
   "sources": [
@@ -97,12 +99,12 @@ Ditulis ke hasil.json: 4 request, 106 token (estimated), THE SPECIALIST.
         { "reason": "branch_off_current_path", "count": 2 },
         { "reason": "unreadable_timestamp", "count": 1 }
       ],
-      "notes": ["Token estimated dari teks (ceil(karakter/4)); biaya unavailable (langganan flat, ekspor tidak mencatat biaya)."]
+      "notes": ["1 user messages at the end of the current path without an assistant reply do not become rows.", "Token estimated from text (ceil(characters/4)); cost unavailable (flat subscription, the export records no cost).", "Provider null in all rows: ChatGPT does not record a provider."]
     }
   ],
   "stats": { "source": "chatgpt", "year": 2026, "total": 4, "tokens": 106 },
   "personality": { "primary": { "name": "THE SPECIALIST", "score": 0.5385 } },
-  "accuracyNotes": ["Total token adalah estimasi (dihitung dari teks), bukan hitungan tercatat.", "Biaya tidak tersedia dari sumber ini."]
+  "accuracyNotes": ["Total tokens are estimated (computed from text), not recorded counts.", "Cost is not available from this source."]
 }
 ```
 
@@ -110,7 +112,7 @@ Without `--out`, the same JSON goes to stdout (pipe it to `jq`).
 
 ```sh
 $ TZ=Asia/Jakarta ai-wrapped import --auto --out auto.json
-Ditulis ke auto.json: 47 request, 42568 token (estimated), THE EXPLORER.
+Written to auto.json: 47 request, 42568 token (estimated), THE EXPLORER.
 ```
 
 (47 requests from 8 sources in the check's fake home: 9Router 22,
@@ -125,7 +127,7 @@ ChatGPT 4.)
 - An estimate is never shown as actual; `unavailable` is never shown as
   0. In JSON, Ollama token sums stay 0 the way the web engine computes
   them, but `tokensAccuracy: "unavailable"` plus `accuracyNotes` say
-  "tidak tersedia", and the CLI one-liner prints "token tidak tersedia",
+  "not available", and the CLI one-liner prints "tokens not available",
   not "0 token".
 - A cost with a null currency is never shown with a currency symbol.
 - Multi-source merge uses conservative accuracy (estimated wins over
@@ -234,7 +236,7 @@ Not yet tested / guesses:
   ChatGPT/Claude/Gemini/OpenRouter/LiteLLM (synthetic fixtures only),
   QR scanned with a physical phone camera (offline decode only).
 - The bundled skill snapshot is the CLI version, synced at the V0.7
-  merge (sha256 `cd8b30e0...`, identical to the canonical
+  merge (sha256 `847d567095fd...`, identical to the canonical
   `skills/ai-wrapped/SKILL.md`); the V0.8 repack verified it again.
   It is not the web version.
 - Publishing needs Arya's npm account (see below).

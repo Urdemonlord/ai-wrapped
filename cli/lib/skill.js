@@ -45,7 +45,7 @@ function targets(opts) {
     const want = String(opts.agent).toLowerCase();
     const map = { "claude-code": "claude-code", "claude": "claude-code", "codex": "codex", "opencode": "opencode" };
     const key = map[want];
-    if (!key) throw new Error("Agent tidak dikenal: " + opts.agent + ". Pilihan: claude-code, codex, opencode.");
+    if (!key) throw new Error("Unknown agent: " + opts.agent + ". Choices: claude-code, codex, opencode.");
     return all.filter(function (t) { return t.agent === key; });
   }
   return all;
@@ -57,7 +57,7 @@ function installSkill(opts) {
   try {
     content = fs.readFileSync(SKILL_FILE);
   } catch (e) {
-    throw new Error("File skill bundel tidak ditemukan di paket (" + SKILL_FILE + ").");
+    throw new Error("Bundled skill file not found in the package (" + SKILL_FILE + ").");
   }
   const results = [];
   const conflicts = [];
