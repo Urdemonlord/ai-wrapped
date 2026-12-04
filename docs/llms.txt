@@ -1,0 +1,89 @@
+# AI Wrapped
+
+> AI Wrapped turns one year of AI usage into one identity: total requests, total tokens, streak, peak hour, top models and providers, a personality archetype, and a shareable card. Local-first. The user file is read in their own browser. Nothing is uploaded to a server, no API key is needed for file import, and no prompt or completion text is kept or shown on a card.
+> Live site: https://aiwrapped.meowlabs.id/
+> Full version of this file: llms-full.txt
+> Design doc: DESIGN-DOC.md
+> Data schema: DATA-SCHEMA.md
+> Adapter guide: ADAPTER-GUIDE.md
+> Agent skill pack: skills/ai-wrapped/SKILL.md
+> CLI (V0.7): `ai-wrapped import [file]`, `ai-wrapped import --auto`, `ai-wrapped list-sources`, `ai-wrapped skill` (see "CLI and agent skill" below; package `@meowlabs-id/ai-wrapped` on npm)
+
+## How to import
+
+- The user uploads one file in the browser. Detection uses file contents, not the file name or extension.
+- Or the user asks an agent, and the agent runs the CLI: `ai-wrapped import [file]` for one file, `ai-wrapped import --auto` to discover local sources in their standard paths and import everything found, `ai-wrapped list-sources` to show which sources were found. The CLI uses the same engine module as the site, so the numbers match for the same file. PNG cards: `import --auto --png <dir>` is proven to render PNGs through headless Chromium (tested 4 Dec 2026: Bento card, Bento story, personality, personality story, numbers matching CLI stats); `import <file> --png` fails honestly on the same test because the single-file render path never assigns the imported stats to the page, so the guard aborts instead of writing wrong PNGs. The full 18-PNG run is untested.
+- Accepted: 9Router `data.sqlite`, OpenCode `opencode.db`, ChatGPT export ZIP or JSON, Claude export ZIP, Gemini Takeout ZIP or `MyActivity.json`, Codex and Claude Code JSONL (plain or zipped folders), OpenRouter and LiteLLM CSV or JSON, Cursor `state.vscdb`, Ollama `server.log`, LM Studio `.conversation.json`, generic CSV, JSON, JSONL, or SQLite with recognised columns.
+- Not accepted: a bare OpenCode `-wal` file, an encrypted ZIP, a ZIP64 archive, a ZIP entry over 256 MB, a JSON file whose structure is not recognised, a ZIP mixing two platforms (one platform per ZIP), an Ollama log without any `[GIN]` line.
+- Unknown format: the import fails with a clear error message. There is no silent fallback to another adapter.
+- Manual input is available for sources without an adapter. Manual numbers are always labelled estimated, and timeline, routing, and orbit visualisations show "not available" for manual input.
+
+## Universal record schema (short)
+
+One record is one countable unit of usage: one request to one model, or one aggregate row from a source without per-request data.
+
+- `source`: `platform` (lowercase string), `type` (`chat`, `gateway`, `coding`, `local`), `import_id`
+- `activity`: `timestamp` (ISO 8601 UTC), `model` (string or null), `provider` (string or null), `requests` (integer)
+- `usage`: `input_tokens`, `output_tokens`, `cached_tokens` (integer or null)
+- `cost`: `amount` (number or null), `currency` (string or null), `accuracy` (`actual`, `estimated`, `unavailable`)
+
+Rules: an unknown field is null, not zero. A cost with a null currency is never shown with a currency symbol. Estimated and actual numbers are never shown as one total without a marker. No prompt or completion text enters the schema. Full field table: DATA-SCHEMA.md section 1. Accuracy rules: DATA-SCHEMA.md section 3. Timestamp rules: DATA-SCHEMA.md section 4.
+
+## Adapter status
+
+| Adapter | Platform | Status | Catatan |
+|---|---|---|---|
+| 9router | 9Router | live | Adapter referensi, SQLite `data.sqlite` |
+| chatgpt | ChatGPT | live | ZIP atau JSON ekspor percakapan |
+| claude | Claude | live | ZIP ekspor, `usage.json` opsional |
+| opencode | OpenCode | live | SQLite `opencode.db` |
+| gemini | Gemini | live | Takeout ZIP atau JSON `MyActivity.json`, token estimated |
+| codex | Codex | live | JSONL rollout `~/.codex/sessions/`, token actual |
+| openrouter | OpenRouter | live | CSV/JSON Activity, token actual, biaya USD |
+| litellm | LiteLLM | live | JSON/CSV spend log, token actual, biaya USD |
+| claude-code | Claude Code | live | JSONL transkrip `~/.claude/projects/`, token actual |
+| cursor | Cursor | live | SQLite `state.vscdb`, token actual/estimated |
+| ollama | Ollama | live | server.log Ollama, baris [GIN], token unavailable, tanpa model |
+| lm-studio | LM Studio | live | File .conversation.json, model per balasan via senderInfo, token estimated (completion aktual dari tokensCount, prompt estimasi) |
+| generic | Generic CSV/JSON/SQLite | live | CSV/JSON/JSONL/SQLite generik, kolom yang dikenali |
+
+Note: this table lists 13 adapters (13 live, 0 soon). The live page shows 13 source cards, one per adapter, and `ADAPTER_STATUS` in `ai-wrapped/engine/ai-wrapped-engine.js` has all 13 keys.
+
+## CLI and agent skill (V0.7)
+
+- Install once: `npm i -g @meowlabs-id/ai-wrapped`, then `ai-wrapped skill` to install the skill pack. The npm name `ai-wrapped` is already taken by an unrelated product (v1.9.0), so the package ships under the scoped name `@meowlabs-id/ai-wrapped` with binary `ai-wrapped` (name decided in V0.9 as `@meowlabs/ai-wrapped`, renamed in V0.10 because the npm org `@meowlabs` belongs to MeowPass). Do not install `ai-wrapped` from npm.
+- `ai-wrapped skill` installs to these locations (proven from the command's code and a `skill --dest` test, 4 Dec 2026): Claude Code `~/.claude/skills/ai-wrapped/SKILL.md` (project with `--project`: `.claude/skills/ai-wrapped/SKILL.md`), Codex `$CODEX_HOME/skills/ai-wrapped/SKILL.md` (default `~/.codex/skills`, project with `--project`: `.codex/skills/ai-wrapped/SKILL.md`), OpenCode `$XDG_CONFIG_HOME/opencode/skills/ai-wrapped/SKILL.md` (default `~/.config/opencode/skills`, project with `--project`: `.opencode/skills/ai-wrapped/SKILL.md`). Flags: `--agent <claude-code|codex|opencode>`, `--project`, `--dest <dir>` (testing), `--json`. Behaviour (merge, 4 Dec 2026): identical content is skipped (`unchanged`, exit 0); a different existing `ai-wrapped/SKILL.md` is NOT overwritten without `--force` (status `conflict`, exit 1, clear message); `--force` overwrites (status `updated`). Sources: Claude Code docs (code.claude.com/docs/en/skills.md, "Where skills live"), OpenAI Codex docs (developers.openai.com/codex/build-skills, scope table: USER is `$HOME/.agents/skills`, not `~/.codex/skills`; the command uses the installer location instead), OpenCode docs (opencode.ai/docs/skills, scope table).
+- `import --auto` checks standard local paths (Worker 2 implementation, `cli/lib/discovery.js`; Linux proven by `list-sources` in the sandbox): 9Router `~/.9router/db/data.sqlite`, Codex `~/.codex/sessions/` plus `archived_sessions/`, Claude Code `~/.claude/projects/`, OpenCode `$XDG_DATA_HOME/opencode/opencode.db` or `~/.local/share/opencode/opencode.db`, Cursor `User/globalStorage/state.vscdb` (canonical since Cursor 3.0; `workspaceStorage` only a legacy fallback), Ollama `journalctl -u ollama` on Linux (no log file under systemd), `server.log` on macOS/Windows, LM Studio `~/.lmstudio/conversations/`. ChatGPT, Claude, Gemini, OpenRouter, and LiteLLM exports have no standard path; discovery only reports known filenames in common locations as candidates. Sources that are not found are skipped honestly. macOS and Windows paths come from the sources cited by Worker 2 and are untested on those systems.
+- Proven example outputs (tested 4 Dec 2026, evidence in `work/v07-skill/evidence/`): `import chatgpt.zip` gives 4 requests, 106 tokens (estimated), THE SPECIALIST; `import openrouter-activity.csv` gives 20 requests, 8,865 tokens (actual), THE SPECIALIST; `import --auto` on the test machine gives Codex 3 requests, 69,760 tokens (actual), THE NIGHT OWL. Output is a JSON envelope `{tool, version, command, generatedAt, sources[], stats, personality, notFound?, candidates?, errors?, png?, html?, accuracyNotes[]}`. Flags: `--out <file.json>`, `--html <file.html>`, `--png <dir>`, `--style <gaya>`, `--handle <nama>`, `--home <dir>`, `--downloads <dir>`; use `TZ=Asia/Jakarta` to match the site.
+
+## Accuracy per live adapter
+
+- 9Router: tokens actual, cost actual, currency null (cost 2.060,45 with unknown unit, never shown with a currency symbol). Failed requests are not recorded by the source, so there is no success rate.
+- ChatGPT: tokens estimated (`ceil(text length / 4)`), cost unavailable, provider always null.
+- Claude: tokens actual when a valid `usage.json` is present, otherwise estimated from text. Cost unavailable for personal accounts. Provider always null. Whether `usage.json` exists in a real export is still unverified.
+- OpenCode: tokens actual, cost actual in USD when a row has cost above 0, otherwise cost unavailable. `cost: 0` is a sentinel for unknown cost, not free.
+- Gemini: tokens estimated (`ceil(text length / 4)`), cost unavailable, model and provider always null.
+- Codex: tokens actual (cumulative `token_count` deltas), cost unavailable, provider from `session_meta`.
+- Claude Code: tokens actual, cost unavailable, provider always null.
+- OpenRouter: tokens actual, cost actual in USD, estimated when BYOK is above 0. One aggregate row is N requests. Peak hour and night share are meaningless for this source (all rows 00:00 UTC).
+- LiteLLM: tokens actual, cost actual in USD when `spend` is above 0, otherwise unavailable. `spend = 0` is unknown cost, not free. Failed requests are dropped.
+- Cursor: tokens actual when `tokenCount` is present, otherwise estimated from text. Cost unavailable, provider always null.
+- Generic: tokens actual when a token column exists, otherwise unavailable. Cost actual when a cost column has a value above 0. `requests`/`count` above 1 is expanded into N rows.
+- Ollama: tokens unavailable, cost unavailable, model and provider always null. Timestamp is server-local time, no offset. Only 2xx `/api/generate` and `/api/chat` GIN lines count. `/v1/chat/completions` is not counted.
+- LM Studio: tokens estimated, cost unavailable, provider always null. Completion is actual from per-block `tokensCount` (including thinking blocks); prompt is estimated as `ceil(text length / 4)` from the preceding user message. The meaning of `tokensCount` is a strong inference, not documented by LM Studio. Conversation-level `tokenCount` is ignored. Model per reply from `senderInfo.senderName`, else `genInfo.identifier`, else `lastUsedModel`. Timestamp is conversation-level `createdAt`, so daily, hourly, and streak patterns are rough estimates.
+
+## Cards
+
+- 8 styles: bento, headline, poster, og, brutalist, terminal, cybernetic, swiss. One engine, eight skins.
+- Main card PNG per style 1080x1350 (4:5, all styles), Story 9:16 PNG per style (1080x1920, safe zone y 269 to 1651), personality card PNG 1080x1350 and Story 1080x1920.
+- QR on every card decodes to https://aiwrapped.meowlabs.id/
+- 7 personality archetypes: THE NIGHT OWL, THE MODEL HUNTER, THE TOKEN BEAST, THE ROUTING MASTER, THE POWER USER, THE SPECIALIST, THE EXPLORER. Primary is the highest score, secondary when the gap is 0.10 or less.
+
+## Links
+
+- Full version: llms-full.txt
+- Design doc: DESIGN-DOC.md
+- Data schema: DATA-SCHEMA.md
+- Export formats (verified ChatGPT, Claude, Gemini exports): EXPORT-FORMATS.md
+- Adapter guide: ADAPTER-GUIDE.md
+- Agent skill pack: skills/ai-wrapped/SKILL.md

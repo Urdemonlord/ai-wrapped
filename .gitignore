@@ -1,0 +1,8 @@
+deploy-gen/
+deploy-test/
+*.tgz
+node_modules/
+__pycache__/
+.DS_Store
+*.db
+*.log
